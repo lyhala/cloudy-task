@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { dateStr } from '@core/reminders'
 import {
   NOTE_SIZES,
   PAPER_COLORS,
@@ -76,17 +75,14 @@ interface Props {
   onChange: (patch: Partial<Note>) => void
   onTrash: () => void
   onOpenSticky?: () => void
-  /** Tạo reminder từ note này (chỉ có ở cửa sổ chính). */
-  onRemind?: (when: { date: string; time: string | null }) => void
+  /** Chép tiêu đề và nội dung note sang một task mới (chỉ có ở cửa sổ chính). */
+  onToTask?: () => void
   /** Chỉ có với bản xung đột do đồng bộ: người dùng chọn giữ bản nào. */
   onResolveConflict?: (keep: 'copy' | 'original') => void
   sticky?: StickyControls
 }
 
-export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRemind, onResolveConflict, sticky }: Props) {
-  const [remindOpen, setRemindOpen] = useState(false)
-  const [remindDate, setRemindDate] = useState(() => dateStr(new Date()))
-  const [remindTime, setRemindTime] = useState('')
+export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onToTask, onResolveConflict, sticky }: Props) {
   const [zoom, setZoom] = useState(1)
   const [box, setBox] = useState({ w: note.width, h: note.height })
   const [drawing, setDrawing] = useState(false)
@@ -249,9 +245,9 @@ export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRe
           <button className={drawing ? 'on' : ''} title="Viết / vẽ" onClick={() => setDrawing((v) => !v)}>
             ✏️
           </button>
-          {onRemind && (
-            <button className={remindOpen ? 'on' : ''} title="Nhắc tôi về note này" onClick={() => setRemindOpen((v) => !v)}>
-              🔔
+          {onToTask && (
+            <button title="Chép sang task mới" onClick={onToTask}>
+              ✅
             </button>
           )}
           <button title={note.pinnedAt ? 'Bỏ ghim' : 'Ghim'} onClick={() => onChange({ pinnedAt: note.pinnedAt ? null : Date.now() })}>
@@ -293,33 +289,6 @@ export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRe
             <button onClick={() => onResolveConflict('copy')}>Giữ bản này</button>
             <button onClick={() => onResolveConflict('original')}>Giữ bản gốc</button>
           </span>
-        </div>
-      )}
-      {remindOpen && onRemind && (
-        <div className="remind-pop">
-          <b>Nhắc tôi về note này</b>
-          <label>
-            Ngày
-            <input type="date" value={remindDate} onChange={(e) => setRemindDate(e.target.value)} />
-          </label>
-          <label>
-            Giờ (tùy chọn)
-            <input type="time" value={remindTime} onChange={(e) => setRemindTime(e.target.value)} />
-          </label>
-          <div className="remind-pop-actions">
-            <button onClick={() => setRemindOpen(false)}>Hủy</button>
-            <button
-              className="on"
-              disabled={!remindDate}
-              onClick={() => {
-                onRemind({ date: remindDate, time: remindTime || null })
-                setRemindOpen(false)
-                setRemindTime('')
-              }}
-            >
-              Tạo reminder
-            </button>
-          </div>
         </div>
       )}
       {drawing && (

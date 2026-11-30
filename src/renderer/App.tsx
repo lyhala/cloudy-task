@@ -6,18 +6,17 @@ import {
   displayTitle,
   newFolder,
   newNote,
-  newReminder,
+  newTask,
   type AppNotification,
   type Folder,
   type Note,
   type Project,
-  type Reminder,
   type Settings,
   type Task,
   type ThemeMode
 } from '@core/types'
 import { childrenOf, isOverdue, toggleTask as toggleTaskDone, topLevel } from '@core/tasks'
-import { bucketOf, dateStr, isDoneNow, snooze, toggleDone } from '@core/reminders'
+import { dateStr } from '@core/reminders'
 import type { DesktopSettings, Shortcuts } from '../desktop-shared/types'
 import { NavIcon } from './Icons'
 import { CalendarView } from './CalendarView'
@@ -27,13 +26,12 @@ import { newCalendar, type CalEvent, type CalendarSource, type Occurrence } from
 import { NotificationsPage } from './NotificationPanel'
 import { ProfileHead, ProfilePopover } from './Profile'
 import { SyncCard } from './SyncCard'
-import { withoutPushedDuplicates } from '@core/calendar'
 import { CalendarCard } from './CalendarCard'
 import { SearchDialog } from './SearchDialog'
 import { BackupError, buildBackup, parseBackup, planImport } from '@core/backup'
 import type { SearchHit } from '@core/search'
 import { NoteBadge, NotePaper } from './NotePaper'
-import { MyDay, ReminderForm, RemindersView, type RowActions } from './RemindersView'
+import { MyDay } from './MyDay'
 import { ProjectsView } from './ProjectsView'
 import { ReportView } from './ReportView'
 import { HabitsView } from './HabitsView'
@@ -55,7 +53,7 @@ const fold = (t: string) =>
 
 const storage = window.api.storage
 
-type Section = 'myday' | 'note' | 'task' | 'project' | 'report' | 'habit' | 'reminder' | 'calendar' | 'notif' | 'settings'
+type Section = 'myday' | 'note' | 'task' | 'project' | 'report' | 'habit' | 'calendar' | 'notif' | 'settings'
 
 export function App({ compactStart = false }: { compactStart?: boolean }) {
   const [notes, setNotes] = useState<Note[]>([])
@@ -65,7 +63,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
   const [query, setQuery] = useState('')
   const [section, setSection] = useState<Section>('myday')
   const [compact, setCompact] = useState(compactStart)
-  const [reminders, setReminders] = useState<Reminder[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [habits, setHabits] = useState<Habit[]>([])
@@ -78,7 +75,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
   const [eventDraft, setEventDraft] = useState<EventDraft | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null)
-  const [form, setForm] = useState<{ reminder: Reminder | null } | null>(null)
   const [focusNote, setFocusNote] = useState<string | null>(null)
   const [toastMsg, setToastMsg] = useState('')
   const now = useNow()
@@ -89,8 +85,8 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
   latest.current = notes
 
   useEffect(() => {
-    void Promise.all([storage.listNotes(), storage.listFolders(), storage.getSettings(), storage.listReminders(), storage.listNotifications(), storage.listCalendars(), storage.listEvents(), storage.listProjects(), storage.listTasks(), storage.listHabits(), storage.listHabitLogs()]).then(
-      ([n, f, s, r, nf, cals, evs, pj, tk, hb, hl]) => {
+    void Promise.all([storage.listNotes(), storage.listFolders(), storage.getSettings(), storage.listNotifications(), storage.listCalendars(), storage.listEvents(), storage.listProjects(), storage.listTasks(), storage.listHabits(), storage.listHabitLogs()]).then(
+      ([n, f, s, nf, cals, evs, pj, tk, hb, hl]) => {
         setProjects(pj)
         setTasks(tk)
         setHabits(hb)
@@ -100,7 +96,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
         const fixed = normalizeSettings(s)
         setSettings(fixed.settings)
         if (fixed.changed) void storage.saveSettings(fixed.settings)
-        setReminders(r)
         setNotifs(nf)
         setCalendars(cals)
         setEvents(evs)
@@ -139,11 +134,10 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
         timers.current.clear()
         void (async () => {
           await Promise.all(pending)
-          const [n, f, r, c, e, pj, tk] = await Promise.all([storage.listNotes(), storage.listFolders(), storage.listReminders(), storage.listCalendars(), storage.listEvents(), storage.listProjects(), storage.listTasks()])
+          const [n, f, c, e, pj, tk] = await Promise.all([storage.listNotes(), storage.listFolders(), storage.listCalendars(), storage.listEvents(), storage.listProjects(), storage.listTasks()])
           setNotes(n)
           setFolders(f.filter((x) => !x.deletedAt))
-          setReminders(r)
-          setCalendars(c)
+            setCalendars(c)
           setEvents(e)
           setProjects(pj)
           setTasks(tk)
@@ -164,6 +158,12 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
     []
   )
 
+  // Task đổi từ cửa sổ nhắc (đánh dấu xong).
+  useEffect(
+    () => window.api.desktop.onTaskChanged((incoming) => setTasks((all) => (all.some((x) => x.id === incoming.id) ? all.map((x) => (x.id === incoming.id ? incoming : x)) : [...all, incoming]))),
+    []
+  )
+
   // Habit hoặc lịch sử trả lời đổi từ cửa sổ nhắc, hoặc log cũ vừa được dọn: nạp lại.
   useEffect(
     () =>
@@ -176,14 +176,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
     []
   )
 
-  // Reminder và thông báo do bộ lập lịch (main) hoặc cửa sổ nhắc việc thay đổi.
-  useEffect(
-    () =>
-      window.api.desktop.onReminderChanged((incoming) =>
-        setReminders((all) => (all.some((x) => x.id === incoming.id) ? all.map((x) => (x.id === incoming.id ? incoming : x)) : [incoming, ...all]))
-      ),
-    []
-  )
+  // Thông báo mới do bộ lập lịch (main) tạo.
   useEffect(
     () => window.api.desktop.onNotificationAdded((n) => setNotifs((all) => (all.some((x) => x.id === n.id) ? all : [n, ...all]))),
     []
@@ -233,31 +226,10 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
     window.setTimeout(() => setToastMsg(''), 2500)
   }
 
-  const saveReminder = (r: Reminder) => {
-    setReminders((all) => (all.some((x) => x.id === r.id) ? all.map((x) => (x.id === r.id ? r : x)) : [r, ...all]))
-    void storage.saveReminder(r)
-    // Đẩy sang Google Calendar khi bật; chỉ đẩy lại khi đổi nội dung chính, hoặc khi vừa tắt/xóa để gỡ sự kiện.
-    const prev = reminders.find((x) => x.id === r.id)
-    const wants = !!r.pushToCalendar && !r.deletedAt && !r.done
-    const changed =
-      !prev || prev.title !== r.title || prev.date !== r.date || prev.time !== r.time || prev.repeat !== r.repeat || JSON.stringify([prev.weekdays, prev.monthlyMode, prev.monthlyDay, prev.monthlyNth, prev.monthlyWeekday]) !== JSON.stringify([r.weekdays, r.monthlyMode, r.monthlyDay, r.monthlyNth, r.monthlyWeekday]) || prev.notes !== r.notes || !!prev.pushToCalendar !== !!r.pushToCalendar || !!prev.deletedAt !== !!r.deletedAt || prev.done !== r.done
-    if (changed && (wants || r.googleEventId)) {
-      void window.api.calendar.pushReminder({ ...r, pushToCalendar: wants }).then((res) => {
-        if (!res.ok) return flash(res.error)
-        const id = res.id ?? null
-        if (id !== (r.googleEventId ?? null)) {
-          const next = { ...r, googleEventId: id }
-          setReminders((all) => all.map((x) => (x.id === r.id ? { ...x, googleEventId: id } : x)))
-          void storage.saveReminder(next)
-        }
-      })
-    }
-  }
-
-  /** Mở note gốc của reminder: chuyển sang mục Note, mở lại nếu đang thu nhỏ, cuộn tới và nhấp nháy. */
+  /** Mở một note: chuyển sang mục Note, mở lại nếu đang thu nhỏ, cuộn tới và nhấp nháy. */
   const openNote = (id: string) => {
     const n = notes.find((x) => x.id === id)
-    if (!n || n.deletedAt) return flash('Note gốc đã bị xóa')
+    if (!n || n.deletedAt) return flash('Note đã bị xóa')
     setSection('note')
     setView({ kind: 'all' })
     setQuery('')
@@ -279,6 +251,8 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
   }, [])
 
   const exportData = async () => {
+    // Reminder không còn trên giao diện nhưng dữ liệu cũ vẫn được giữ trong file sao lưu.
+    const reminders = await storage.listReminders()
     const data = buildBackup({ notes, folders, reminders, projects, tasks, calendars, events, settings })
     const name = `cloudy-task-backup-${dateStr(new Date())}.json`
     const path = await window.api.desktop.saveFile(name, JSON.stringify(data, null, 2))
@@ -288,6 +262,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
     const text = await window.api.desktop.openTextFile()
     if (text === null) return
     try {
+      const reminders = await storage.listReminders()
       const plan = planImport(parseBackup(text), { notes, folders, reminders, projects, tasks, calendars, events })
       for (const n of plan.notes) await storage.saveNote(n)
       for (const f of plan.folders) await storage.saveFolder(f)
@@ -296,15 +271,14 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
       for (const t of plan.tasks) await storage.saveTask(t)
       for (const c of plan.calendars) await storage.saveCalendar(c)
       for (const e of plan.events) await storage.saveEvent(e)
-      const [n, f, r, c, e, pj, tk] = await Promise.all([storage.listNotes(), storage.listFolders(), storage.listReminders(), storage.listCalendars(), storage.listEvents(), storage.listProjects(), storage.listTasks()])
+      const [n, f, c, e, pj, tk] = await Promise.all([storage.listNotes(), storage.listFolders(), storage.listCalendars(), storage.listEvents(), storage.listProjects(), storage.listTasks()])
       setNotes(n)
       setFolders(f.filter((x) => !x.deletedAt))
-      setReminders(r)
       setCalendars(c)
       setEvents(e)
       setProjects(pj)
       setTasks(tk)
-      flash(`Đã nhập ${plan.notes.length} note, ${plan.tasks.length} task, ${plan.projects.length} project, ${plan.reminders.length} reminder, ${plan.events.length} sự kiện`)
+      flash(`Đã nhập ${plan.notes.length} note, ${plan.tasks.length} task, ${plan.projects.length} project, ${plan.events.length} sự kiện`)
     } catch (err) {
       flash(err instanceof BackupError ? err.message : 'Không nhập được file này')
     }
@@ -317,12 +291,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
       setSection('task')
       setFocusTask(null)
       window.setTimeout(() => setFocusTask(h.id), 0)
-    } else if (h.kind === 'reminder') {
-      const r = reminders.find((x) => x.id === h.id)
-      if (r) {
-        setSection('reminder')
-        setForm({ reminder: r })
-      }
     } else {
       const ev = events.find((x) => x.id === h.id)
       if (ev) {
@@ -343,37 +311,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
     }, 150)
     return () => window.clearTimeout(t)
   }, [focusNote])
-
-  const rowActions: RowActions = {
-    onToggle: (r) => saveReminder(toggleDone(r, Date.now())),
-    onStar: (r) => saveReminder({ ...r, starred: !r.starred, updatedAt: Date.now() }),
-    onSnooze: (r, o) => saveReminder(snooze(r, o, Date.now())),
-    onNotice: flash,
-    onEdit: (r) => setForm({ reminder: r }),
-    onDelete: (r) =>
-      setConfirmReq({
-        title: 'Xóa reminder?',
-        message: `"${r.title}" sẽ bị xóa.`,
-        confirmLabel: 'Xóa',
-        danger: true,
-        onConfirm: () => saveReminder({ ...r, deletedAt: Date.now(), updatedAt: Date.now() })
-      }),
-    onOpenNote: openNote,
-    onCreateNote: (r) => createNoteFromReminder(r)
-  }
-
-  /** Tạo note từ reminder (tiêu đề, ghi chú), gắn lại với reminder rồi mở note để thêm nội dung. */
-  const createNoteFromReminder = (r: Reminder) => {
-    const n = newNote({ title: r.title, body: r.notes })
-    setNotes((all) => [n, ...all])
-    void storage.saveNote(n)
-    saveReminder({ ...r, noteId: n.id, updatedAt: Date.now() })
-    setSection('note')
-    setView({ kind: 'all' })
-    setQuery('')
-    setFocusNote(n.id)
-    flash('Đã tạo note từ reminder')
-  }
 
   /** Giải quyết xung đột đồng bộ: giữ bản trên máy này (thay vào note gốc) hoặc giữ bản gốc (bỏ bản này). */
   const resolveConflict = (copy: Note, keep: 'copy' | 'original') => {
@@ -479,9 +416,14 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
   }
   const openOccurrence = (o: Occurrence) => setEventDraft({ event: o.event, occurrenceStart: o.start })
 
-  const createFromNote = (n: Note, when: { date: string; time: string | null }) => {
-    saveReminder(newReminder({ title: displayTitle(n), noteId: n.id, date: when.date, time: when.time }))
-    flash('Đã tạo reminder từ note')
+  /** Chép note sang một task mới rồi mở task đó để chọn project, ngày. Note vẫn giữ nguyên. */
+  const createTaskFromNote = (n: Note) => {
+    const t = newTask({ title: displayTitle(n), notes: n.body })
+    saveTask(t)
+    setSection('task')
+    setFocusTask(null)
+    window.setTimeout(() => setFocusTask(t.id), 0)
+    flash('Đã chép note sang task mới')
   }
 
   const openFromNotification = (n: AppNotification) => {
@@ -497,7 +439,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
       window.setTimeout(() => setFocusTask(n.reminderId), 0)
       return
     }
-    setSection(n.kind === 'event' ? 'calendar' : 'reminder')
+    setSection(n.kind === 'event' ? 'calendar' : 'myday')
   }
   const readAllNotifications = () => {
     const t = Date.now()
@@ -583,7 +525,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
     view.kind === 'trash' ? 'Thùng rác' : view.kind === 'folder' ? (folders.find((f) => f.id === view.id)?.name ?? '') : 'Tất cả note'
 
   const unread = notifs.filter((n) => !n.readAt).length
-  const overdueCount = reminders.filter((r) => !r.deletedAt && bucketOf(r, now) === 'overdue').length
   const todayStr = dateStr(new Date(now))
   const overdueTasks = topLevel(tasks).filter((t) => t.archivedAt === null && isOverdue(t, todayStr)).length
 
@@ -666,11 +607,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
             <NavIcon kind="report" />
             <span>Report</span>
           </button>
-          <button className={`nav-item ${section === 'reminder' ? 'active' : ''}`} onClick={() => setSection('reminder')}>
-            <NavIcon kind="reminder" />
-            <span>Reminder</span>
-            {overdueCount > 0 && <span className="count warn">{overdueCount}</span>}
-          </button>
           <button className={`nav-item ${section === 'habit' ? 'active' : ''}`} onClick={() => setSection('habit')}>
             <NavIcon kind="habit" />
             <span>Habit</span>
@@ -702,9 +638,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
               setFocusTask(null)
               window.setTimeout(() => setFocusTask(id), 0)
             }}
-            reminders={reminders}
             now={now}
-            a={rowActions}
             compact={compact}
             days={settings.upcomingDays ?? 3}
             name={settings.profileName}
@@ -715,7 +649,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
               void window.api.desktop.expandMain()
               setCompact(false)
             }}
-            onNew={() => setForm({ reminder: null })}
+            onNew={() => setSection('task')}
             tone={settings.themeColor}
           />
         )}
@@ -730,11 +664,9 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
             }}
             calendars={calendars}
             events={events}
-            reminders={withoutPushedDuplicates(reminders, events, calendars)}
             now={now}
             onNewEvent={(start, end, allDay) => setEventDraft({ event: null, start, end, allDay })}
             onOpenEvent={openOccurrence}
-            onOpenReminder={(r) => setForm({ reminder: r })}
             onToggleCalendar={toggleCalendar}
             sidebarExtra={<CalendarCard />}
           />
@@ -749,7 +681,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
               <SyncCard />
               <div className="theme-panel sync-card">
                 <b>Dữ liệu của bạn</b>
-                <p className="muted">Xuất toàn bộ note, folder, task, project, reminder và lịch trong app ra một file JSON để lưu trữ. Nhập file sẽ gộp vào dữ liệu hiện có, không xóa gì: mục nào mới hơn thì được giữ.</p>
+                <p className="muted">Xuất toàn bộ note, folder, task, project và lịch trong app ra một file JSON để lưu trữ. Nhập file sẽ gộp vào dữ liệu hiện có, không xóa gì: mục nào mới hơn thì được giữ.</p>
                 <div className="pop-actions">
                   <button onClick={() => void exportData()}>Xuất dữ liệu</button>
                   <button onClick={() => void importData()}>Nhập dữ liệu</button>
@@ -804,7 +736,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
               <h1>Task</h1>
             </header>
             <div className="page-body">
-              <TasksView tasks={tasks} projects={projects} today={todayStr} archiveMonths={settings.archiveMonths ?? 24} focusId={focusTask} onSave={saveTask} onDelete={deleteTask} />
+              <TasksView tasks={tasks} notes={notes} projects={projects} today={todayStr} archiveMonths={settings.archiveMonths ?? 24} focusId={focusTask} onSave={saveTask} onDelete={deleteTask} />
             </div>
           </div>
         )}
@@ -827,6 +759,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
           <ProjectsView
             projects={projects}
             tasks={tasks}
+            notes={notes}
             today={todayStr}
             archiveMonths={settings.archiveMonths ?? 24}
             focusId={focusTask}
@@ -836,7 +769,6 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
             onDeleteTask={deleteTask}
           />
         )}
-        {section === 'reminder' && <RemindersView reminders={reminders} now={now} a={rowActions} onNew={() => setForm({ reminder: null })} />}
         {section === 'note' && (
         <>
         <header className="main-head">
@@ -907,7 +839,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
                   onChange={(p) => patchNote(n.id, p)}
                   onTrash={() => trashNote(n)}
                   onOpenSticky={() => void window.api.desktop.openSticky(n.id)}
-                  onRemind={(when) => createFromNote(n, when)}
+                  onToTask={() => createTaskFromNote(n)}
                   onResolveConflict={n.conflictOf ? (keep) => resolveConflict(n, keep) : undefined}
                 />
               ))}
@@ -917,18 +849,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
         </>
         )}
       </main>
-      {form && (
-        <ReminderForm
-          initial={form.reminder}
-          notes={notes}
-          onCancel={() => setForm(null)}
-          onSave={(r) => {
-            saveReminder(r)
-            setForm(null)
-          }}
-        />
-      )}
-      {searchOpen && <SearchDialog data={{ notes, reminders, events, tasks }} onPick={pickHit} onClose={() => setSearchOpen(false)} />}
+      {searchOpen && <SearchDialog data={{ notes, reminders: [], events, tasks }} onPick={pickHit} onClose={() => setSearchOpen(false)} />}
       {confirmReq && <ConfirmDialog req={confirmReq} onClose={() => setConfirmReq(null)} />}
       {eventDraft && (
         <EventDialog

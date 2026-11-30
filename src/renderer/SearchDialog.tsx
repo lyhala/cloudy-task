@@ -10,10 +10,12 @@ interface Props {
   onClose: () => void
 }
 
-/** Tìm kiếm toàn cục (Ctrl/Cmd+K): note, reminder, sự kiện; lọc theo loại; gõ không dấu vẫn tìm được. */
+const KINDS: SearchKind[] = ['note', 'task', 'event']
+
+/** Tìm kiếm toàn cục (Ctrl/Cmd+K): note, task, sự kiện; lọc theo loại; gõ không dấu vẫn tìm được. */
 export function SearchDialog({ data, onPick, onClose }: Props) {
   const [q, setQ] = useState('')
-  const [kinds, setKinds] = useState<Set<SearchKind>>(new Set(['note', 'reminder', 'task', 'event']))
+  const [kinds, setKinds] = useState<Set<SearchKind>>(new Set(KINDS))
   const [sel, setSel] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
@@ -43,9 +45,9 @@ export function SearchDialog({ data, onPick, onClose }: Props) {
   return (
     <div className="modal search-modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={onKey}>
       <div className="dialog search-dialog" role="dialog" aria-label="Tìm kiếm">
-        <input ref={input} className="search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm note, reminder, task, sự kiện… (gõ không dấu cũng được)" />
+        <input ref={input} className="search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm note, task, sự kiện… (gõ không dấu cũng được)" />
         <div className="search-kinds">
-          {(Object.keys(KIND_LABEL) as SearchKind[]).map((k) => (
+          {KINDS.map((k) => (
             <button key={k} className={kinds.has(k) ? 'scope-chip on' : 'scope-chip'} onClick={() => toggle(k)}>
               {KIND_ICON[k]} {KIND_LABEL[k]}
             </button>

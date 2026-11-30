@@ -94,7 +94,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     const BROADCAST_ON_SAVE: Record<string, string> = {
       saveNote: 'note:changed',
-      saveReminder: 'reminder:changed',
+      saveTask: 'task:changed',
       saveHabit: 'habit:changed',
       saveHabitLog: 'habit:changed',
       saveNotification: 'notification:added',
@@ -131,7 +131,6 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('calendar:deleteEvent', (_e, ev, scope: 'all' | 'this') => gcal.deleteEvent(ev, scope))
     ipcMain.handle('calendar:addIcal', (_e, name: string, url: string) => gcal.addIcal(name, url))
     ipcMain.handle('calendar:removeIcal', (_e, id: string) => gcal.removeIcal(id))
-    ipcMain.handle('calendar:pushReminder', (_e, r) => gcal.pushReminder(r))
     const DIRTY_ON: string[] = ['saveNote', 'saveFolder', 'saveReminder', 'saveProject', 'saveTask', 'deleteNoteForever', 'saveCalendar', 'saveEvent']
     ipcMain.handle('google:status', () => sync.status())
     ipcMain.handle('google:signIn', async () => {

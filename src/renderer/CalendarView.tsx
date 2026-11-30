@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { layoutDay, occurrencesBetween, touchesDay, wallToMs, type CalEvent, type CalendarSource, type Occurrence } from '@core/calendar'
-import { addDays, addMonths, dateStr, isNudgeOnly, occurrenceDatesBetween, parseDate } from '@core/reminders'
-import type { Project, Reminder, Task } from '@core/types'
+import { addDays, addMonths, dateStr, parseDate } from '@core/reminders'
+import type { Project, Task } from '@core/types'
 import { taskSpan, topLevel } from '@core/tasks'
 
 type View = 'day' | 'week' | 'month'
@@ -13,13 +13,6 @@ const VIEW_KEY = 'ntp-calendar-view'
 
 const hm = (ms: number) => new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
 const mondayOf = (date: string) => addDays(date, -((parseDate(date).getDay() + 6) % 7))
-
-interface RemItem {
-  r: Reminder
-  date: string
-  start: number
-  end: number
-}
 
 interface TaskItem {
   t: Task
@@ -33,17 +26,15 @@ interface Props {
   onOpenTask: (id: string) => void
   calendars: CalendarSource[]
   events: CalEvent[]
-  reminders: Reminder[]
   now: number
   onNewEvent: (start: number, end: number, allDay: boolean) => void
   onOpenEvent: (occ: Occurrence) => void
-  onOpenReminder: (r: Reminder) => void
   onToggleCalendar: (c: CalendarSource) => void
   /** Khu vực dưới danh sách lịch (nút kết nối Google, thêm link iCal). */
   sidebarExtra?: React.ReactNode
 }
 
-export function CalendarView({ tasks, projects, onOpenTask, calendars, events, reminders, now, onNewEvent, onOpenEvent, onOpenReminder, onToggleCalendar, sidebarExtra }: Props) {
+export function CalendarView({ tasks, projects, onOpenTask, calendars, events, now, onNewEvent, onOpenEvent, onToggleCalendar, sidebarExtra }: Props) {
   const [view, setView] = useState<View>(() => {
     try {
       const v = localStorage.getItem(VIEW_KEY)
@@ -94,22 +85,6 @@ export function CalendarView({ tasks, projects, onOpenTask, calendars, events, r
     () => occurrencesBetween(events.filter((e) => visibleIds.has(e.calendarId)), rangeStart, rangeEnd),
     [events, visibleIds, rangeStart, rangeEnd]
   )
-
-  // Reminder có giờ cũng hiện trên lịch
-  const remItems = useMemo<RemItem[]>(() => {
-    const out: RemItem[] = []
-    const from = addDays(days[0], -1)
-    const to = days[days.length - 1]
-    for (const r of reminders) {
-      if (r.deletedAt || !r.date || !r.time || isNudgeOnly(r)) continue
-      for (const date of occurrenceDatesBetween(r, from, to)) {
-        const [h, m] = r.time.split(':').map(Number)
-        const start = wallToMs(date, h * 60 + m, null)
-        out.push({ r, date, start, end: start + 30 * 60_000 })
-      }
-    }
-    return out
-  }, [reminders, days])
 
   const dayOccs = (date: string): Occurrence[] => occs.filter((o) => touchesDay(o, date))
 
@@ -226,10 +201,8 @@ export function CalendarView({ tasks, projects, onOpenTask, calendars, events, r
             dayOccs={dayOccs}
             tasksOn={tasksOn}
             onOpenTask={onOpenTask}
-            remItems={remItems}
             colorOf={colorOf}
             onOpenEvent={onOpenEvent}
-            onOpenReminder={onOpenReminder}
             onPickDay={(d) => {
               setAnchor(d)
               changeView('day')
@@ -248,10 +221,8 @@ export function CalendarView({ tasks, projects, onOpenTask, calendars, events, r
             dayOccs={dayOccs}
             tasksOn={tasksOn}
             onOpenTask={onOpenTask}
-            remItems={remItems}
             colorOf={colorOf}
             onOpenEvent={onOpenEvent}
-            onOpenReminder={onOpenReminder}
             onClickSlot={clickSlot}
             onNewAllDay={(d) => onNewEvent(wallToMs(d, 0, null), wallToMs(addDays(d, 1), 0, null), true)}
           />
@@ -267,10 +238,8 @@ interface GridCommon {
   dayOccs: (date: string) => Occurrence[]
   tasksOn: (date: string) => TaskItem[]
   onOpenTask: (id: string) => void
-  remItems: RemItem[]
   colorOf: (calendarId: string) => string
   onOpenEvent: (o: Occurrence) => void
-  onOpenReminder: (r: Reminder) => void
 }
 
 function TaskChip({ x, date, onOpen }: { x: TaskItem; date: string; onOpen: (id: string) => void }) {
@@ -295,10 +264,8 @@ function MonthGrid({
   dayOccs,
   tasksOn,
   onOpenTask,
-  remItems,
   colorOf,
   onOpenEvent,
-  onOpenReminder,
   onPickDay,
   onNewOnDay
 }: GridCommon & { month: string; onPickDay: (d: string) => void; onNewOnDay: (d: string) => void }) {
@@ -312,8 +279,7 @@ function MonthGrid({
       {days.map((d) => {
         const items = [
           ...tasksOn(d).map((x) => ({ kind: 'task' as const, start: -2, x })),
-          ...dayOccs(d).map((o) => ({ kind: 'event' as const, start: o.allDay ? -1 : o.start, o })),
-          ...remItems.filter((x) => x.date === d).map((x) => ({ kind: 'rem' as const, start: x.start, x }))
+          ...dayOccs(d).map((o) => ({ kind: 'event' as const, start: o.allDay ? -1 : o.start, o }))
         ].sort((a, b) => a.start - b.start)
         const shown = items.slice(0, 3)
         return (
@@ -328,7 +294,7 @@ function MonthGrid({
             {shown.map((it) =>
               it.kind === 'task' ? (
                 <TaskChip key={it.x.t.id + d} x={it.x} date={d} onOpen={onOpenTask} />
-              ) : it.kind === 'event' ? (
+              ) : (
                 <button
                   key={it.o.key + d}
                   className={`chip ${it.o.allDay ? 'allday' : ''}`}
@@ -338,11 +304,6 @@ function MonthGrid({
                 >
                   {!it.o.allDay && <i>{hm(it.o.start)}</i>}
                   {it.o.event.title}
-                </button>
-              ) : (
-                <button key={it.x.r.id + d} className="chip rem" onClick={(e) => (e.stopPropagation(), onOpenReminder(it.x.r))} title="Reminder">
-                  <i>⏰ {hm(it.x.start)}</i>
-                  {it.x.r.title}
                 </button>
               )
             )}
@@ -366,10 +327,8 @@ function TimeGrid({
   dayOccs,
   tasksOn,
   onOpenTask,
-  remItems,
   colorOf,
   onOpenEvent,
-  onOpenReminder,
   onClickSlot,
   onNewAllDay
 }: GridCommon & {
@@ -433,7 +392,6 @@ function TimeGrid({
               .filter((o) => !o.allDay)
               .map((o) => ({ ...o, start: Math.max(o.start, dayStart), end: Math.min(o.end, dayEnd) }))
             const placed = layoutDay(timed)
-            const rems = remItems.filter((x) => x.date === d)
             return (
               <div key={d} className={`cal-col ${d === today ? 'today' : ''}`} onClick={(e) => onClickSlot(e, d)}>
                 {placed.map((p) => {
@@ -456,20 +414,6 @@ function TimeGrid({
                     >
                       <b>{p.occ.event.title}</b>
                       {height > 34 && <small>{hm(orig.start)} – {hm(orig.end)}</small>}
-                    </button>
-                  )
-                })}
-                {rems.map((x) => {
-                  const top = ((x.start - dayStart) / 3_600_000) * HOUR_H
-                  return (
-                    <button
-                      key={x.r.id + x.date}
-                      className="ev rem"
-                      style={{ top, height: 22, left: 0, width: 'calc(100% - 3px)' }}
-                      onClick={(e) => (e.stopPropagation(), onOpenReminder(x.r))}
-                      title="Reminder"
-                    >
-                      ⏰ {x.r.title}
                     </button>
                   )
                 })}

@@ -260,6 +260,19 @@ export class SqliteStorage implements Storage {
     this.db.prepare('DELETE FROM calendars WHERE id = ?').run(calendarId)
   }
 
+  /** Task đang hoãn nhắc: id -> thời điểm nhắc lại (ms). Riêng từng máy, không đồng bộ. */
+  getTaskSnoozes(): Record<string, number> {
+    const row = this.db.prepare("SELECT data FROM settings WHERE k = 'task-snooze'").get()
+    return row ? (JSON.parse(row.data as string) as Record<string, number>) : {}
+  }
+
+  setTaskSnooze(id: string, until: number | null): void {
+    const all = this.getTaskSnoozes()
+    if (until === null) delete all[id]
+    else all[id] = until
+    this.db.prepare("INSERT INTO settings (k, data) VALUES ('task-snooze', ?) ON CONFLICT(k) DO UPDATE SET data = excluded.data").run(JSON.stringify(all))
+  }
+
   hasEventAlert(key: string): boolean {
     return !!this.db.prepare('SELECT 1 FROM event_alerts WHERE k = ?').get(key)
   }

@@ -784,3 +784,15 @@ button.primary.danger-fill { background-color: var(--danger); border-color: colo
 .paper-links { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px 8px; max-height: 52px; overflow: auto; padding: 4px 0 2px; }
 .paper-links a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #1a55d6; text-decoration: none; }
 .paper-links a:hover { text-decoration: underline; }
+
+/* ===== Ô mô tả tự giãn, kéo chỉnh được; ngôi sao task ===== */
+.task-detail textarea.td-notes, .proj-info textarea, .proj-new textarea { field-sizing: content; resize: vertical; width: 100%; box-sizing: border-box; line-height: 1.55; max-height: 75vh; overflow: auto; }
+.task-detail textarea.td-notes { min-height: 180px; }
+.proj-info textarea, .proj-new textarea { min-height: 90px; }
+.t-star { flex: none; background: none; border: none; box-shadow: none; background-image: none; padding: 0 2px; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; }
+.t-star.on { color: #e8a60c; }
+button.t-star:hover:not(.on) { color: #e8a60c; }
+button.t-star:active { transform: none; box-shadow: none; }
+.task-detail select.td-from-note { align-self: flex-start; max-width: 100%; font-size: 13px; }
+.td-hint { flex-basis: 100%; }
+.remind-paper.task { background: #e4efff; }

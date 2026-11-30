@@ -305,9 +305,16 @@ export interface Task {
   start: string | null
   end: string | null
   status: TaskStatus
-  /** Nhắc mỗi sáng 9:00 trong khoảng từ ngày bắt đầu đến ngày kết thúc (thiếu mốc thì không giới hạn phía đó). */
+  /** Đánh dấu ngôi sao cho task quan trọng (task tạo trước đó không có trường này). */
+  starred?: boolean
+  /**
+   * Giờ nhắc 'HH:mm'. Để trống = 9:00, chỉ thông báo. Đặt giờ riêng thì đến giờ bật thêm popup nổi,
+   * và ngày đến hạn luôn được nhắc vào giờ đó.
+   */
+  remindTime?: string | null
+  /** Nhắc mỗi ngày (vào giờ nhắc) trong khoảng từ ngày bắt đầu đến ngày kết thúc (thiếu mốc thì không giới hạn phía đó). */
   remindDaily: boolean
-  /** Nhắc trước ngày kết thúc bấy nhiêu ngày, lúc 9:00; null = không nhắc. */
+  /** Nhắc trước ngày kết thúc bấy nhiêu ngày, vào giờ nhắc; null = không nhắc. */
   remindBeforeDays: number | null
   /** Lúc task xong (status done). */
   doneAt: number | null
@@ -335,6 +342,8 @@ export function newTask(partial: Partial<Task> = {}): Task {
     start: null,
     end: null,
     status: 'pending',
+    starred: false,
+    remindTime: null,
     remindDaily: false,
     remindBeforeDays: null,
     doneAt: null,

@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { PROJECT_COLORS, TASK_STATUSES, newProject, type Project, type Task } from '@core/types'
+import { PROJECT_COLORS, TASK_STATUSES, newProject, type Note, type Project, type Task } from '@core/types'
 import { countByStatus, topLevel } from '@core/tasks'
 import { TasksView } from './TasksView'
 
 interface Props {
   projects: Project[]
   tasks: Task[]
+  notes: Note[]
   today: string
   archiveMonths: number
   focusId?: string | null
@@ -52,7 +53,7 @@ export function ProjectsView(props: Props) {
           <div className="proj-info">
             <input value={sel.name} placeholder="Tên project" onChange={(e) => patch({ name: e.target.value })} />
             <Colors value={sel.color} onPick={(c) => patch({ color: c })} />
-            <textarea value={sel.description} placeholder="Mô tả project..." rows={2} onChange={(e) => patch({ description: e.target.value })} />
+            <textarea value={sel.description} placeholder="Mô tả project..." spellCheck={false} onChange={(e) => patch({ description: e.target.value })} />
             <div className="proj-stats">
               {TASK_STATUSES.map((s) => (
                 <span key={s.id} className={`stat st-${s.id}`}>
@@ -72,6 +73,7 @@ export function ProjectsView(props: Props) {
           </div>
           <TasksView
             tasks={tasks}
+            notes={props.notes}
             projects={projects}
             today={today}
             fixedProjectId={sel.id}
@@ -116,7 +118,7 @@ export function ProjectsView(props: Props) {
           <div className="proj-new">
             <input autoFocus value={name} placeholder="Tên project" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
             <Colors value={color} onPick={setColor} />
-            <textarea value={desc} placeholder="Mô tả (không bắt buộc)" rows={2} onChange={(e) => setDesc(e.target.value)} />
+            <textarea value={desc} placeholder="Mô tả (không bắt buộc)" spellCheck={false} onChange={(e) => setDesc(e.target.value)} />
             <div className="pop-actions end">
               <button onClick={() => setCreating(false)}>Hủy</button>
               <button className="primary" disabled={!name.trim()} onClick={create}>

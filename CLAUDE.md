@@ -1,6 +1,6 @@
 # CLAUDE.md (Cloudy Task)
 
-Cloudy Task là app desktop gom Note (tờ giấy dán màn hình), Reminder, Project, Task, Habit tracker, Report và Lịch, kèm màn My day. Nó xuất phát từ `note-task-personal`. Đọc `SPEC-cloudy.md` trước (phần khác biệt), rồi `SPEC-personal.md` (phần nền, vẫn đúng nếu `SPEC-cloudy.md` không nhắc). Khi hai file mâu thuẫn, `SPEC-cloudy.md` thắng. Nếu spec thiếu hoặc mâu thuẫn, hỏi tôi thay vì tự đoán.
+Cloudy Task là app desktop gom Note (tờ giấy dán màn hình), Project, Task (đã bỏ Reminder), Habit tracker, Report và Lịch, kèm màn My day. Nó xuất phát từ `note-task-personal`. Đọc `SPEC-cloudy.md` trước (phần khác biệt), rồi `SPEC-personal.md` (phần nền, vẫn đúng nếu `SPEC-cloudy.md` không nhắc). Khi hai file mâu thuẫn, `SPEC-cloudy.md` thắng. Nếu spec thiếu hoặc mâu thuẫn, hỏi tôi thay vì tự đoán.
 
 ## Công nghệ đã chốt (không tự đổi)
 

@@ -180,6 +180,7 @@ export function ReportView({ tasks, projects, now, onOpenTask }: { tasks: Task[]
                 return (
                   <div key={t.id} className="report-row" onClick={() => onOpenTask(t.id)} title="Mở task">
                     <span className={`st st-${t.status}`}>{STATUS_LABEL[t.status]}</span>
+                    {t.starred && <span className="t-star on" title="Task quan trọng">★</span>}
                     <span className={`t-title ${t.status === 'done' ? 'struck' : ''}`}>{t.title.trim() || '(Chưa đặt tên)'}</span>
                     {p && (
                       <span className="proj-chip">

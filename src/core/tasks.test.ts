@@ -49,6 +49,14 @@ t('quá hạn và thứ tự danh sách', () => {
   assert.equal(isOverdue(none, '2026-11-20'), false)
 })
 
+t('task gắn sao đứng đầu danh sách, kể cả khi không có hạn; task cũ không có trường sao vẫn sắp bình thường', () => {
+  const soon = newTask({ end: '2026-11-21', createdAt: 5 })
+  const star = newTask({ starred: true, createdAt: 9 })
+  const starSoon = newTask({ starred: true, end: '2026-11-30', createdAt: 10 })
+  const old = { ...newTask({ createdAt: 1 }), starred: undefined }
+  assert.deepEqual([old, soon, star, starSoon].sort(compareActive), [starSoon, star, soon, old])
+})
+
 t('tự xóa Archived quá hạn giữ, kèm task con; 0 = không bao giờ', () => {
   const old = new Date(NOW)
   old.setMonth(old.getMonth() - 25)
@@ -97,6 +105,29 @@ t('nhắc hằng ngày trong khoảng bắt đầu đến kết thúc', () => {
   const open = newTask({ remindDaily: true })
   assert.equal(taskAlertsFor(open, '2030-01-01').length, 1)
   assert.equal(describeTaskAlert(taskAlertsFor(open, '2030-01-01')[0]), 'Nhắc hằng ngày')
+})
+
+t('giờ nhắc: mặc định 9:00 không popup; đặt giờ thì có popup, ngày đến hạn tự nhắc, đổi giờ thì nhắc lại', () => {
+  const plain = newTask({ remindDaily: true })
+  assert.deepEqual([taskAlertsFor(plain, '2026-11-20')[0].time, taskAlertsFor(plain, '2026-11-20')[0].popup], ['09:00', false])
+  const due = newTask({ end: '2026-11-25', remindTime: '14:30' })
+  assert.equal(taskAlertsFor(due, '2026-11-24').length, 0)
+  const a = taskAlertsFor(due, '2026-11-25')
+  assert.deepEqual([a.length, a[0].kind, a[0].time, a[0].popup], [1, 'due', '14:30', true])
+  assert.notEqual(taskAlertsFor({ ...due, remindTime: '16:00' }, '2026-11-25')[0].key, a[0].key)
+  // không đặt giờ, không bật ô nào: ngày đến hạn không tự nhắc (giữ như trước)
+  assert.equal(taskAlertsFor(newTask({ end: '2026-11-25' }), '2026-11-25').length, 0)
+  // nhiều quy tắc trùng ngày: một lần
+  assert.equal(taskAlertsFor(newTask({ end: '2026-11-25', remindDaily: true, remindBeforeDays: 0, remindTime: '08:00' }), '2026-11-25').length, 1)
+})
+
+t('My day: task của các ngày tới trong phạm vi chọn', () => {
+  const T = '2026-11-23'
+  const a = newTask({ title: 'mai', end: '2026-11-24' })
+  const b = newTask({ title: 'ngày thứ 3', start: '2026-11-26', end: '2026-12-10' })
+  const c = newTask({ title: 'xa quá', end: '2026-11-27' })
+  assert.deepEqual(myDayTasks([c, b, a], T, 3).upcoming.map((x) => x.title), ['mai', 'ngày thứ 3'])
+  assert.deepEqual(myDayTasks([c, b, a], T, 0).upcoming, [])
 })
 
 t('khóa chống trùng khác nhau theo ngày, task xong hoặc đã xóa thì không nhắc', () => {

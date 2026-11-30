@@ -3,10 +3,10 @@ import { join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, Tray, type WebContents } from 'electron'
 import { makeEventNotification, occurrencesBetween } from '@core/calendar'
 import type { SqliteStorage } from './sqlite-storage'
-import { dateStr, describeDue, inQuietHours, makeNotification, MISSED_AFTER_MS, NOTIFY_LABELS, planFire } from '@core/reminders'
+import { dateStr, inQuietHours, MISSED_AFTER_MS } from '@core/reminders'
 import { describeTaskAlert, taskAlertsFor } from '@core/tasks'
 import { dueSlots, indexLogs, slotAt, slotKey } from '@core/habits'
-import { FORMAT_VERSION, newId, newNote, NOTE_SIZES, type AppNotification, type NotifyKind, type Reminder } from '@core/types'
+import { FORMAT_VERSION, newId, newNote, NOTE_SIZES, type AppNotification, type Task } from '@core/types'
 import {
   DEFAULT_DESKTOP_SETTINGS,
   type DesktopSettings,
@@ -163,40 +163,6 @@ export function setupDesktop(deps: Deps): { quit: () => void } {
   }
 
   // ---- Nhắc việc: sticky nổi, thông báo hệ điều hành, bộ lập lịch chạy nền ----
-  const reminderWindows = new Map<string, BrowserWindow>()
-
-  /** Mở reminder thành một tờ note nổi giữa màn hình (bộ lập lịch gọi khi đến giờ, hoặc người dùng mở tay). */
-  function openReminderSticky(reminderId: string): void {
-    const existing = reminderWindows.get(reminderId)
-    if (existing && !existing.isDestroyed()) {
-      existing.show()
-      existing.focus()
-      return
-    }
-    const offset = (reminderWindows.size % 6) * 28
-    const win = new BrowserWindow({
-      width: 360,
-      height: 270,
-      minWidth: 280,
-      minHeight: 200,
-      frame: false,
-      show: false,
-      alwaysOnTop: true,
-      title: 'Nhắc việc',
-      webPreferences: { preload: deps.preloadPath, contextIsolation: true, sandbox: true }
-    })
-    win.center()
-    const [x, y] = win.getPosition()
-    win.setPosition(x + offset, y + offset)
-    reminderWindows.set(reminderId, win)
-    win.once('ready-to-show', () => {
-      win.show()
-      win.moveTop()
-    })
-    win.on('closed', () => reminderWindows.delete(reminderId))
-    deps.loadRenderer(win, `/reminder/${reminderId}`)
-  }
-  ipcMain.handle('desktop:openReminderSticky', (_e, id: string) => openReminderSticky(id))
   ipcMain.handle('desktop:showMain', () => deps.showMain())
 
   // Cửa sổ nhắc sự kiện lịch sắp bắt đầu (mỗi lần xảy ra một cửa sổ).
@@ -301,23 +267,69 @@ export function setupDesktop(deps: Deps): { quit: () => void } {
     }
   }
 
+  // Cửa sổ nhắc task (chỉ bật cho task người dùng tự đặt giờ nhắc).
+  const taskWindows = new Map<string, BrowserWindow>()
+  function openTaskWindow(taskId: string): void {
+    const existing = taskWindows.get(taskId)
+    if (existing && !existing.isDestroyed()) {
+      existing.show()
+      existing.focus()
+      return
+    }
+    const offset = (taskWindows.size % 6) * 28
+    const win = new BrowserWindow({
+      width: 380,
+      height: 270,
+      minWidth: 300,
+      minHeight: 220,
+      frame: false,
+      show: false,
+      alwaysOnTop: true,
+      title: 'Nhắc task',
+      webPreferences: { preload: deps.preloadPath, contextIsolation: true, sandbox: true }
+    })
+    win.center()
+    const [x, y] = win.getPosition()
+    win.setPosition(x + offset, y + offset)
+    taskWindows.set(taskId, win)
+    win.once('ready-to-show', () => {
+      win.show()
+      win.moveTop()
+    })
+    win.on('closed', () => taskWindows.delete(taskId))
+    deps.loadRenderer(win, `/task/${taskId}`)
+  }
+  ipcMain.handle('desktop:snoozeTask', (_e, id: string, until: number) => deps.storage.setTaskSnooze(id, until))
+
+  async function notifyTask(t: Task, detail: string, popup: boolean, now: number, quiet: boolean): Promise<void> {
+    const n: AppNotification = { v: FORMAT_VERSION, id: newId(), reminderId: t.id, kind: 'task', title: t.title, at: now, readAt: null }
+    await deps.storage.saveNotification(n)
+    deps.broadcast('notification:added', n)
+    if (quiet) return
+    osNotify(`Task: ${t.title}`, detail)
+    if (popup) openTaskWindow(t.id)
+  }
+
   /**
-   * Nhắc task (nhắc hằng ngày, nhắc trước n ngày) từ 9:00 sáng, mỗi mốc một lần (khóa chống trùng lưu cùng nơi với nhắc sự kiện).
-   * Chỉ có thông báo trong app và thông báo hệ điều hành, không bật sticky nổi.
+   * Nhắc task vào giờ nhắc của từng task (mặc định 9:00), mỗi mốc một lần (khóa chống trùng lưu cùng nơi với nhắc sự kiện).
+   * Task tự đặt giờ thì bật thêm popup nổi, hoãn được.
    */
   async function checkTaskAlerts(now: number, quiet: boolean): Promise<void> {
-    const d = new Date(now)
-    if (d.getHours() < 9) return
-    const today = dateStr(d)
-    for (const t of await deps.storage.listTasks()) {
+    const today = dateStr(new Date(now))
+    const tasks = await deps.storage.listTasks()
+    for (const t of tasks) {
       for (const a of taskAlertsFor(t, today)) {
-        if (deps.storage.hasEventAlert(a.key)) continue
+        if (now < slotAt(today, a.time) || deps.storage.hasEventAlert(a.key)) continue
         deps.storage.markEventAlert(a.key, now)
-        const n: AppNotification = { v: FORMAT_VERSION, id: newId(), reminderId: t.id, kind: 'task', title: t.title, at: now, readAt: null }
-        await deps.storage.saveNotification(n)
-        deps.broadcast('notification:added', n)
-        if (!quiet) osNotify(`Task: ${t.title}`, describeTaskAlert(a))
+        await notifyTask(t, describeTaskAlert(a), a.popup, now, quiet)
       }
+    }
+    // Hết giờ hoãn thì nhắc lại một lần (task đã xong hoặc đã xóa thì thôi).
+    for (const [id, until] of Object.entries(deps.storage.getTaskSnoozes())) {
+      if (until > now) continue
+      deps.storage.setTaskSnooze(id, null)
+      const t = tasks.find((x) => x.id === id)
+      if (t && !t.deletedAt && t.status !== 'done') await notifyTask(t, 'Nhắc lại sau khi hoãn', true, now, quiet)
     }
   }
 
@@ -350,39 +362,9 @@ export function setupDesktop(deps: Deps): { quit: () => void } {
     try {
       const now = Date.now()
       const quiet = inQuietHours(state.settings.quietHours, now)
-      const all = await deps.storage.listReminders()
-      let missedCount = 0
-      for (const r of all) {
-        const plan = planFire(r, now)
-        if (!plan) continue
-        const entries: { kind: NotifyKind; at: number; live: boolean }[] = [
-          ...plan.missed.map((t) => ({ kind: 'missed' as const, at: t.at, live: false })),
-          ...plan.live.map((t) => ({ kind: t.kind, at: t.at, live: true }))
-        ]
-        for (const e of entries) {
-          const n = makeNotification(r, e.kind, e.at)
-          await deps.storage.saveNotification(n)
-          deps.broadcast('notification:added', n)
-          if (!e.live) missedCount++
-          else if (!quiet) {
-            osNotify(`${NOTIFY_LABELS[e.kind]}: ${r.title}`, describeDue(r, now))
-            openReminderSticky(r.id)
-          }
-        }
-        // Đã xử lý xong các mốc này; đang hoãn mà đã hết hạn hoãn thì xóa hoãn.
-        const next: Reminder = {
-          ...r,
-          firedAt: plan.firedAt,
-          snoozeUntil: r.snoozeUntil && now >= r.snoozeUntil ? null : r.snoozeUntil
-          // Không đổi updatedAt: firedAt và snoozeUntil là của riêng từng máy, không đồng bộ.
-        }
-        await deps.storage.saveReminder(next)
-        deps.broadcast('reminder:changed', next)
-      }
       await checkEventAlerts(now, quiet)
       await checkTaskAlerts(now, quiet)
       await checkHabitAlerts(now, quiet)
-      if (missedCount) osNotify('Reminder đã lỡ', `Có ${missedCount} nhắc việc đến hạn lúc app đóng. Mở app để xem.`)
     } finally {
       ticking = false
     }

@@ -4,6 +4,13 @@ Cập nhật: 2026-11-19
 
 Cloudy Task xuất phát từ `note-task-personal`. **`SPEC-personal.md` vẫn đúng cho mọi phần không được nhắc ở đây** (Note, vẽ, sticky, khay, theme, đồng bộ Drive, tìm kiếm, thông báo, My day, xuất/nhập). Khi hai file mâu thuẫn, `SPEC-cloudy.md` thắng.
 
+## Đã bỏ Reminder (quyết định 2026-11-30)
+
+- Không còn mục Reminder, nút nhắc trên note, popup reminder, reminder trên lịch và trong tìm kiếm, và việc đẩy reminder lên Google Calendar. Task (có giờ nhắc) và Habit thay thế. Không còn nhắc lặp theo tháng và đính kèm file.
+- **Mọi đoạn nói về Reminder trong `SPEC-personal.md` và bên dưới file này không còn hiệu lực**, gồm mục "Note và Reminder" (trừ phần chép note sang task).
+- Dữ liệu reminder cũ không bị xóa: vẫn nằm trong SQLite, đồng bộ Drive và file sao lưu, chỉ không hiện trên giao diện. Phần logic và mô hình `Reminder` trong `src/core` được giữ cho việc đó.
+- My day: lịch hôm nay, task quá hạn, Re-do, hôm nay, và task bắt đầu hoặc đến hạn trong N ngày tới (mặc định 3, chỉnh trong Setting).
+
 ## Khác biệt về định hướng
 
 - Thêm **Project**, **Task** (có task con, trạng thái), **Report** và **Habit tracker**. Reminder cũ giữ lại cho việc nhắc đơn giản.
@@ -40,11 +47,14 @@ Màn chi tiết project: thông tin, danh sách task theo trạng thái, số ta
 | Ngày kết thúc (deadline) | Tùy chọn. Task không có ngày thì không hiện trên lịch |
 | Nhắc hàng ngày | Tùy chọn, nhắc mỗi ngày trong khoảng từ ngày bắt đầu đến deadline |
 | Nhắc trước deadline | Nhắc trước n ngày (người dùng chọn số ngày) |
+| Giờ nhắc | Tùy chọn. Để trống: nhắc lúc 9:00, chỉ thông báo. Đặt giờ: đến giờ bật thêm popup nổi (Đã xong, Hoãn 10 phút / 1 giờ / ngày mai, Đóng), và ngày kết thúc luôn được nhắc vào giờ đó. Một ngày mỗi task chỉ nhắc một lần. Hoãn nhắc là riêng từng máy. |
 | Trạng thái | Pending, In progress, Done, Re-do |
 | Task cha | Task con thuộc một task lớn |
 
 Cách hiển thị (kiểu Asana):
 
+- Mỗi dòng task (cả task con) có **ngôi sao** bật tắt để đánh dấu quan trọng. Trong danh sách đang làm và thẻ Task ở My day, task gắn sao đứng đầu (trong từng nhóm). Report cũng hiện sao.
+- Ô mô tả của task và project tự giãn theo nội dung, và kéo góc dưới bên phải để chỉnh độ cao.
 - Danh sách task là các dòng gọn: ô tick, tiêu đề, project (chấm màu), hạn, trạng thái. Bấm vào dòng thì **chi tiết xổ ra ngay dưới dòng đó** (mô tả, project, ngày bắt đầu và kết thúc, nhắc, trạng thái, task con). Bấm lần nữa thì thu lại. Có thể mở nhiều task cùng lúc.
 - Sửa trực tiếp trong phần chi tiết, tự lưu, không có hộp thoại riêng.
 - Task con nằm trong phần chi tiết của task lớn, cũng là các dòng gọn bấm để xổ ra thu vào theo cùng cách.
@@ -91,6 +101,7 @@ Tự xóa Archived:
 
 ## Note và Reminder
 
+- Chép nội dung từ note sang task: nút ✅ trên tờ note tạo task mới (tiêu đề và phần chữ của note) rồi mở task đó; trong chi tiết task có ô "Chép nội dung từ note…" để thêm chữ của một note vào cuối mô tả. Đây là bản chép riêng, không liên kết. Nét vẽ, ảnh không được chép.
 - Note giữ nguyên là note. Muốn nhắc thì bấm nút Remind (đã có), không đổi.
 - Reminder giữ như `SPEC-personal.md`.
 

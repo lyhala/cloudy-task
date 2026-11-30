@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { STORAGE_METHODS, type Storage } from '@core/storage'
-import type { AppNotification, Attachment, Note, Reminder } from '@core/types'
+import type { AppNotification, Attachment, Note, Task } from '@core/types'
 import type { DesktopSettings, SaveDesktopResult } from '../desktop-shared/types'
 import type { CalendarConnStatus, WriteResult } from '../main/calendar-sync'
 import type { CalEvent } from '@core/calendar'
@@ -31,14 +31,16 @@ const desktop = {
   stickyToggleTop: (): Promise<boolean> => ipcRenderer.invoke('desktop:stickyToggleTop'),
   getSettings: (): Promise<DesktopSettings> => ipcRenderer.invoke('desktop:getSettings'),
   saveSettings: (s: DesktopSettings): Promise<SaveDesktopResult> => ipcRenderer.invoke('desktop:saveSettings', s),
-  openReminderSticky: (id: string): Promise<void> => ipcRenderer.invoke('desktop:openReminderSticky', id),
   showMain: (): Promise<void> => ipcRenderer.invoke('desktop:showMain'),
   expandMain: (): Promise<void> => ipcRenderer.invoke('desktop:expandMain'),
   tickNow: (): Promise<void> => ipcRenderer.invoke('desktop:tickNow'),
   onNoteChanged: (cb: (note: Note) => void) => subscribe('note:changed', cb),
-  onReminderChanged: (cb: (r: Reminder) => void) => subscribe('reminder:changed', cb),
   /** Habit hoặc lịch sử trả lời vừa đổi (từ cửa sổ nhắc hoặc dọn log cũ): nạp lại. */
   onHabitChanged: (cb: () => void) => subscribe<unknown>('habit:changed', () => cb()),
+  /** Task vừa đổi từ cửa sổ nhắc. */
+  onTaskChanged: (cb: (t: Task) => void) => subscribe('task:changed', cb),
+  /** Hoãn nhắc một task tới thời điểm `until` (ms). */
+  snoozeTask: (id: string, until: number): Promise<void> => ipcRenderer.invoke('desktop:snoozeTask', id, until),
   onNotificationAdded: (cb: (n: AppNotification) => void) => subscribe('notification:added', cb),
   /** Lịch hoặc sự kiện vừa đổi (từ cửa sổ khác, hoặc kéo về từ Google/iCal): nạp lại. */
   onCalendarChanged: (cb: () => void) => subscribe<unknown>('calendar:changed', () => cb())
@@ -70,7 +72,6 @@ const calendar = {
   deleteEvent: (e: CalEvent, scope: 'all' | 'this'): Promise<WriteResult> => ipcRenderer.invoke('calendar:deleteEvent', e, scope),
   addIcal: (name: string, url: string): Promise<WriteResult> => ipcRenderer.invoke('calendar:addIcal', name, url),
   removeIcal: (id: string): Promise<void> => ipcRenderer.invoke('calendar:removeIcal', id),
-  pushReminder: (r: Reminder): Promise<WriteResult> => ipcRenderer.invoke('calendar:pushReminder', r),
   onStatus: (cb: (s: CalendarConnStatus) => void) => subscribe('calendar:status', cb)
 }
 

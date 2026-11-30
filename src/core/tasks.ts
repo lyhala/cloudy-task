@@ -1,5 +1,6 @@
 // Logic của Project và Task. Không phụ thuộc Electron hay giao diện.
 
+import { addDays } from './reminders'
 import type { Project, Task, TaskStatus } from './types'
 
 const DAY_MS = 86_400_000
@@ -33,8 +34,10 @@ export const topLevel = (tasks: Task[]): Task[] => tasks.filter((t) => isLive(t)
 /** Hạn đã qua (ngày kết thúc trước hôm nay) và chưa xong. */
 export const isOverdue = (t: Task, today: string): boolean => !!t.end && t.end < today && t.status !== 'done'
 
-/** Thứ tự danh sách đang làm: có hạn gần nhất trước, không hạn xuống cuối, rồi mới tạo trước. */
+/** Thứ tự danh sách đang làm: task gắn sao lên đầu; rồi hạn gần nhất trước, không hạn xuống cuối, rồi tạo trước đứng trước. */
 export function compareActive(a: Task, b: Task): number {
+  const star = Number(!!b.starred) - Number(!!a.starred)
+  if (star) return star
   if (a.end && b.end) return a.end.localeCompare(b.end) || a.createdAt - b.createdAt
   if (a.end) return -1
   if (b.end) return 1
@@ -72,30 +75,43 @@ export const projectName = (projects: Project[], id: string | null): string => (
 export interface TaskAlert {
   /** Khóa chống nhắc trùng. */
   key: string
-  kind: 'daily' | 'before'
+  kind: 'daily' | 'before' | 'due'
+  /** Giờ nhắc 'HH:mm' trong ngày. */
+  time: string
+  /** Người dùng tự đặt giờ: bật thêm popup nổi. */
+  popup: boolean
   /** Số ngày còn lại tới hạn (0 = hôm nay; âm = đã quá hạn); null nếu không có hạn. */
   daysLeft: number | null
 }
 
 const dayNum = (s: string): number => Math.round(Date.parse(`${s}T00:00:00Z`) / DAY_MS)
 
+export const DEFAULT_REMIND_TIME = '09:00'
+
 /**
- * Các nhắc của một task trong ngày `today` ('YYYY-MM-DD'), áp dụng từ 9:00 sáng.
+ * Các nhắc của một task trong ngày `today` ('YYYY-MM-DD'), vào giờ nhắc của task (mặc định 9:00).
  * Task đã xong, đã archived hoặc đã xóa thì không nhắc.
  */
 export function taskAlertsFor(t: Task, today: string): TaskAlert[] {
   if (!isLive(t) || t.archivedAt !== null || t.status === 'done') return []
   const out: TaskAlert[] = []
   const daysLeft = t.end ? dayNum(t.end) - dayNum(today) : null
+  const popup = !!t.remindTime
+  const time = t.remindTime || DEFAULT_REMIND_TIME
+  // Đổi giờ nhắc thì khóa đổi theo, để giờ mới vẫn nhắc dù giờ cũ trong ngày đã nhắc rồi.
+  const at = popup ? `@${time}` : ''
   if (t.remindBeforeDays !== null && t.remindBeforeDays >= 0 && t.end && daysLeft === t.remindBeforeDays) {
-    out.push({ key: `task:${t.id}:before:${t.end}:${t.remindBeforeDays}`, kind: 'before', daysLeft })
+    out.push({ key: `task:${t.id}:before:${t.end}:${t.remindBeforeDays}${at}`, kind: 'before', daysLeft, time, popup })
   }
   if (t.remindDaily) {
     const started = !t.start || t.start <= today
     const notEnded = !t.end || t.end >= today
-    if (started && notEnded) out.push({ key: `task:${t.id}:daily:${today}`, kind: 'daily', daysLeft })
+    if (started && notEnded) out.push({ key: `task:${t.id}:daily:${today}${at}`, kind: 'daily', daysLeft, time, popup })
   }
-  return out
+  // Đã đặt giờ nhắc: ngày đến hạn luôn nhắc vào giờ đó, kể cả khi không bật hai ô kia.
+  if (popup && daysLeft === 0 && out.length === 0) out.push({ key: `task:${t.id}:due:${today}${at}`, kind: 'due', daysLeft, time, popup })
+  // Nhiều quy tắc cùng rơi vào một ngày thì chỉ nhắc một lần.
+  return out.slice(0, 1)
 }
 
 /** Câu mô tả ngắn cho thông báo nhắc task. */
@@ -124,10 +140,12 @@ export interface MyDayTasks {
   redo: Task[]
   /** Đang trong khoảng ngày của task hôm nay (hoặc hạn đúng hôm nay), chưa xong. */
   today: Task[]
+  /** Bắt đầu (hoặc đến hạn) trong `days` ngày tới. */
+  upcoming: Task[]
 }
 
 /** Task cần chú ý hôm nay cho màn My day: chỉ task cấp trên cùng, chưa xong, chưa archived. */
-export function myDayTasks(tasks: Task[], today: string): MyDayTasks {
+export function myDayTasks(tasks: Task[], today: string, days = 0): MyDayTasks {
   const active = topLevel(tasks).filter((t) => t.archivedAt === null && t.status !== 'done')
   const overdue = active.filter((t) => isOverdue(t, today)).sort(compareActive)
   const seen = new Set(overdue.map((t) => t.id))
@@ -140,5 +158,13 @@ export function myDayTasks(tasks: Task[], today: string): MyDayTasks {
       return !!span && span[0] <= today && today <= span[1]
     })
     .sort(compareActive)
-  return { overdue, redo, today: todays }
+  for (const t of todays) seen.add(t.id)
+  const until = addDays(today, days)
+  const upcoming = active
+    .filter((t) => {
+      const span = taskSpan(t)
+      return !seen.has(t.id) && !!span && span[0] > today && span[0] <= until
+    })
+    .sort(compareActive)
+  return { overdue, redo, today: todays, upcoming }
 }
