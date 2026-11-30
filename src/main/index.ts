@@ -7,7 +7,7 @@ import { expiredArchived } from '@core/tasks'
 import { TRASH_DAYS } from '@core/types'
 import { CalendarSyncManager } from './calendar-sync'
 import { discardAttachment, openAttachment, pickAndAdd } from './attachments'
-import { setupAutoUpdate, updatesAllowed } from './updater'
+import { restartToUpdate, setupAutoUpdate, updateReady, updatesAllowed } from './updater'
 import { setupDesktop } from './desktop'
 import { SqliteStorage } from './sqlite-storage'
 import { SyncManager } from './sync-manager'
@@ -177,7 +177,16 @@ if (!app.requestSingleInstanceLock()) {
       void cleanupArchived()
       void cleanupHabits()
     }, 6 * 3_600_000)
-    setupAutoUpdate((msg) => broadcast('update:message', msg))
+    setupAutoUpdate(
+      (msg) => broadcast('update:message', msg),
+      (version) => broadcast('update:ready', version)
+    )
+    ipcMain.handle('update:ready', () => updateReady())
+    ipcMain.handle('update:restart', () => {
+      // Cho phép đóng cửa sổ chính thật sự (bình thường đóng cửa sổ chỉ ẩn xuống khay).
+      quitting = true
+      restartToUpdate()
+    })
     ipcMain.handle('update:info', () => ({ version: app.getVersion(), ...updatesAllowed() }))
     app.on('before-quit', () => {
       quitting = true

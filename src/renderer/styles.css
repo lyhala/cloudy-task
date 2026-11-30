@@ -796,3 +796,8 @@ button.t-star:active { transform: none; box-shadow: none; }
 .task-detail select.td-from-note { align-self: flex-start; max-width: 100%; font-size: 13px; }
 .td-hint { flex-basis: 100%; }
 .remind-paper.task { background: #e4efff; }
+
+/* ===== Thanh báo bản cập nhật ===== */
+.update-bar { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(360px, calc(100vw - 36px)); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--bg); color: var(--text); border: 2px solid var(--accent); box-shadow: 0 12px 32px rgba(0,0,0,.22); }
+.update-bar p { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.update-bar .pop-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

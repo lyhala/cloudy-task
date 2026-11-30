@@ -4,6 +4,10 @@ Cập nhật: 2026-11-19
 
 Cloudy Task xuất phát từ `note-task-personal`. **`SPEC-personal.md` vẫn đúng cho mọi phần không được nhắc ở đây** (Note, vẽ, sticky, khay, theme, đồng bộ Drive, tìm kiếm, thông báo, My day, xuất/nhập). Khi hai file mâu thuẫn, `SPEC-cloudy.md` thắng.
 
+## Thông báo cập nhật
+
+- Khi bản mới tải xong, app hiện thanh thông báo cố định (không tự tắt) ở góc dưới bên phải: nút **Khởi động lại để cập nhật** (cài im lặng rồi mở lại app) và nút **Đã hiểu** (đóng thanh; bản mới vẫn được cài khi thoát hẳn app từ khay). Mở cửa sổ sau lúc tải xong vẫn thấy thanh này. Chỉ áp dụng cho bản cài Windows.
+
 ## Đã bỏ Reminder (quyết định 2026-11-30)
 
 - Không còn mục Reminder, nút nhắc trên note, popup reminder, reminder trên lịch và trong tìm kiếm, và việc đẩy reminder lên Google Calendar. Task (có giờ nhắc) và Habit thay thế. Không còn nhắc lặp theo tháng và đính kèm file.

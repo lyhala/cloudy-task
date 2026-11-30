@@ -16,8 +16,19 @@ export function updatesAllowed(): UpdateInfo {
   return { enabled: true }
 }
 
+let readyVersion: string | null = null
+let install: (() => void) | null = null
+
+/** Phiên bản mới đã tải xong, đang chờ cài; null nếu chưa có. Cửa sổ mở sau lúc tải xong dùng hàm này để biết. */
+export const updateReady = (): string | null => readyVersion
+
+/** Thoát app, cài bản đã tải rồi tự mở lại. Không làm gì nếu chưa tải xong. */
+export function restartToUpdate(): void {
+  install?.()
+}
+
 /** Kiểm tra bản mới trên GitHub Releases lúc mở app và mỗi 6 giờ; tải ngầm, cài khi thoát app. */
-export function setupAutoUpdate(onMessage: (msg: string) => void): UpdateInfo {
+export function setupAutoUpdate(onMessage: (msg: string) => void, onReady: (version: string) => void): UpdateInfo {
   const info = updatesAllowed()
   if (!info.enabled) return info
   try {
@@ -25,7 +36,12 @@ export function setupAutoUpdate(onMessage: (msg: string) => void): UpdateInfo {
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
     autoUpdater.on('update-available', (i) => onMessage(`Đang tải bản mới ${i.version}…`))
-    autoUpdater.on('update-downloaded', (i) => onMessage(`Bản ${i.version} đã tải xong, sẽ cài khi bạn thoát app`))
+    autoUpdater.on('update-downloaded', (i) => {
+      readyVersion = i.version
+      // Cài im lặng (không hiện trình cài đặt) rồi mở lại app.
+      install = () => autoUpdater.quitAndInstall(true, true)
+      onReady(i.version)
+    })
     autoUpdater.on('error', () => undefined) // không có mạng hoặc chưa có bản phát hành: bỏ qua im lặng
     const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
     setTimeout(check, 30_000)

@@ -32,6 +32,7 @@ import { BackupError, buildBackup, parseBackup, planImport } from '@core/backup'
 import type { SearchHit } from '@core/search'
 import { NoteBadge, NotePaper } from './NotePaper'
 import { MyDay } from './MyDay'
+import { UpdateBar } from './UpdateBar'
 import { ProjectsView } from './ProjectsView'
 import { ReportView } from './ReportView'
 import { HabitsView } from './HabitsView'
@@ -862,6 +863,7 @@ export function App({ compactStart = false }: { compactStart?: boolean }) {
         />
       )}
       {toastMsg && <div className="toast">{toastMsg}</div>}
+      <UpdateBar />
     </div>
   )
 }
