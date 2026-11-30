@@ -119,8 +119,13 @@ if (!app.requestSingleInstanceLock()) {
       return readFile(r.filePaths[0], 'utf8')
     })
     ipcMain.handle('calendar:status', () => gcal.status())
-    ipcMain.handle('calendar:connect', () => gcal.connect())
-    ipcMain.handle('calendar:disconnect', () => gcal.disconnect())
+    // Một lần đăng nhập Google dùng chung cho đồng bộ Drive và lịch: đăng nhập ở đâu thì cả hai cùng cập nhật.
+    ipcMain.handle('calendar:connect', async () => {
+      const status = await gcal.connect()
+      sync.publish()
+      void sync.run()
+      return status
+    })
     ipcMain.handle('calendar:refresh', () => gcal.refresh())
     ipcMain.handle('calendar:saveEvent', (_e, ev) => gcal.saveEvent(ev))
     ipcMain.handle('calendar:deleteEvent', (_e, ev, scope: 'all' | 'this') => gcal.deleteEvent(ev, scope))
@@ -129,8 +134,16 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('calendar:pushReminder', (_e, r) => gcal.pushReminder(r))
     const DIRTY_ON: string[] = ['saveNote', 'saveFolder', 'saveReminder', 'saveProject', 'saveTask', 'deleteNoteForever', 'saveCalendar', 'saveEvent']
     ipcMain.handle('google:status', () => sync.status())
-    ipcMain.handle('google:signIn', () => sync.connect())
-    ipcMain.handle('google:signOut', () => sync.disconnect())
+    ipcMain.handle('google:signIn', async () => {
+      const status = await sync.connect()
+      if (status.account && !status.account.expired) void gcal.afterAuthChange()
+      return status
+    })
+    ipcMain.handle('google:signOut', async () => {
+      const status = await sync.disconnect()
+      await gcal.forget()
+      return status
+    })
     ipcMain.handle('sync:now', () => sync.run())
     ipcMain.handle('sync:setAuto', (_e, auto: boolean) => sync.setAuto(!!auto))
 

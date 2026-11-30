@@ -64,7 +64,6 @@ const attachments = {
 const calendar = {
   status: (): Promise<CalendarConnStatus> => ipcRenderer.invoke('calendar:status'),
   connect: (): Promise<CalendarConnStatus> => ipcRenderer.invoke('calendar:connect'),
-  disconnect: (): Promise<CalendarConnStatus> => ipcRenderer.invoke('calendar:disconnect'),
   refresh: (): Promise<CalendarConnStatus> => ipcRenderer.invoke('calendar:refresh'),
   /** Ghi sự kiện của lịch Google lên Google (tạo hoặc sửa). */
   saveEvent: (e: CalEvent): Promise<WriteResult> => ipcRenderer.invoke('calendar:saveEvent', e),

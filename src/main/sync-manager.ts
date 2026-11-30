@@ -10,6 +10,8 @@ export interface SyncStatus {
   /** Đã có GOOGLE_CLIENT_ID trong .env chưa. */
   configured: boolean
   account: AccountInfo | null
+  /** Tài khoản này đã cấp quyền Google Calendar chưa. */
+  calendarGranted: boolean
   syncing: boolean
   auto: boolean
   lastSyncAt: number | null
@@ -63,6 +65,7 @@ export class SyncManager {
     return {
       configured: googleConfigured(),
       account: getAccount('sync'),
+      calendarGranted: !!getAccount('calendar'),
       syncing: this.running,
       auto: this.p.auto,
       lastSyncAt: this.p.lastSyncAt,
@@ -71,7 +74,7 @@ export class SyncManager {
     }
   }
 
-  private publish(): void {
+  publish(): void {
     this.emit('sync:status', this.status())
   }
 
@@ -103,7 +106,7 @@ export class SyncManager {
   async connect(): Promise<SyncStatus> {
     this.lastError = null
     try {
-      await signIn('sync')
+      await signIn()
     } catch (e) {
       this.lastError = describeError(e)
       this.publish()
@@ -115,7 +118,7 @@ export class SyncManager {
   }
 
   async disconnect(): Promise<SyncStatus> {
-    await signOut('sync')
+    await signOut()
     this.lastError = null
     this.lastResult = null
     this.publish()

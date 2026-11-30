@@ -5,7 +5,7 @@ const { calendar } = window.api
 
 const fmt = (t: number) => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
 
-/** Thẻ "Google Calendar" ở cột trái của trang lịch: kết nối, trạng thái, làm mới. */
+/** Thẻ "Google Calendar" ở cột trái của trang lịch: trạng thái và làm mới. Đăng nhập dùng chung với đồng bộ Drive (đăng xuất ở Setting). */
 export function CalendarCard() {
   const [st, setSt] = useState<CalendarConnStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -32,10 +32,10 @@ export function CalendarCard() {
       {st.configured && (!st.account || st.account.expired) && (
         <>
           <p className="muted">
-            {st.account ? 'Cần đăng nhập lại để dùng Google Calendar.' : 'Kết nối để xem và sửa lịch Google ngay trong app.'}
+            {st.account ? 'Cần đăng nhập lại để dùng Google Calendar.' : 'Đăng nhập Google (và tick quyền lịch) để xem, sửa lịch Google ngay trong app.'}
           </p>
           <button className="primary" disabled={busy} onClick={() => void connect()}>
-            {busy ? 'Đang chờ trình duyệt…' : st.account ? 'Đăng nhập lại' : 'Kết nối'}
+            {busy ? 'Đang chờ trình duyệt…' : st.account ? 'Đăng nhập lại' : 'Đăng nhập Google'}
           </button>
         </>
       )}
@@ -50,7 +50,6 @@ export function CalendarCard() {
             <button disabled={st.syncing} onClick={() => void calendar.refresh().then(setSt)}>
               Làm mới
             </button>
-            <button onClick={() => void calendar.disconnect().then(setSt)}>Ngắt</button>
           </div>
         </>
       )}

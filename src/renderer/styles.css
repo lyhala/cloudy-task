@@ -762,3 +762,25 @@ button.primary.danger-fill { background-color: var(--danger); border-color: colo
 .hd.zero { background: color-mix(in srgb, #e5484d 40%, var(--bg)); color: var(--text); }
 .habit-note { font-size: 12.5px; margin: 0; }
 .remind-paper.habit { background: #e1f5e1; }
+
+/* ===== Lịch nhỏ ở My day: ngày có lịch, ngày lễ ===== */
+.minical-grid .day .dots { position: absolute; bottom: 2px; left: 0; right: 0; display: flex; justify-content: center; gap: 3px; }
+.minical-grid .day .dots i, .minical-grid .day.today .dots i { position: static; width: 5px; height: 5px; margin: 0; }
+.minical-grid .day .dots i.rem { background: var(--muted); }
+.minical-grid .day.today .dots i { outline: 1px solid var(--on-accent); }
+.minical-grid .day.has-event:not(.today) { background: color-mix(in srgb, var(--accent) 20%, transparent); font-weight: 700; }
+.minical-grid .day.holiday:not(.today) { background: color-mix(in srgb, #e5484d 24%, transparent); color: #c4282e; font-weight: 700; }
+.minical-grid .day.holiday.today { box-shadow: 0 0 0 3px #e5484d; }
+.minical-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+.minical-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.minical-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.minical-legend .k-event { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.minical-legend .k-holiday { background: color-mix(in srgb, #e5484d 55%, transparent); }
+.minical-legend .k-rem { background: var(--muted); width: 6px; height: 6px; }
+
+/* ===== Note: soạn thảo và danh sách link ===== */
+.paper-body { cursor: text; }
+.paper-body::selection, .paper-title::selection { background: rgba(47,125,225,.32); }
+.paper-links { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px 8px; max-height: 52px; overflow: auto; padding: 4px 0 2px; }
+.paper-links a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #1a55d6; text-decoration: none; }
+.paper-links a:hover { text-decoration: underline; }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { addDays, dateStr, isDoneNow, occurrenceDatesBetween, parseDate } from '@core/reminders'
-import { occurrencesBetween, wallToMs, type CalEvent, type CalendarSource } from '@core/calendar'
+import { dayMarks, occurrencesBetween, wallToMs, type CalEvent, type CalendarSource } from '@core/calendar'
 import type { Reminder } from '@core/types'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -12,7 +12,10 @@ interface Props {
   calendars?: CalendarSource[]
 }
 
-/** Lịch tháng nhỏ ở My day: đánh dấu hôm nay, chấm những ngày có việc, bấm vào một ngày để xem lịch hẹn và reminder của ngày đó. */
+/**
+ * Lịch tháng nhỏ ở My day: cùng dữ liệu và cùng các lịch đang bật như trang Calendar. Làm nổi ngày có họp, lịch hẹn và ngày lễ,
+ * chấm xám cho reminder; không đánh dấu task. Bấm vào một ngày để xem chi tiết.
+ */
 export function MiniCalendar({ reminders, now, events = [], calendars = [] }: Props) {
   const today = dateStr(new Date(now))
   const [picked, setPicked] = useState<string | null>(null)
@@ -31,21 +34,13 @@ export function MiniCalendar({ reminders, now, events = [], calendars = [] }: Pr
     })
   }, [shown])
 
-  const marks = useMemo(() => {
+  const marks = useMemo(() => dayMarks(events, calendars, cells[0].date, cells[41].date), [events, calendars, cells])
+  const remDays = useMemo(() => {
     const m = new Map<string, number>()
     const from = addDays(cells[0].date, -1)
-    const to = cells[41].date
-    for (const r of reminders) for (const d of occurrenceDatesBetween(r, from, to)) m.set(d, (m.get(d) ?? 0) + 1)
-    // Sự kiện lịch của các lịch đang bật cũng đánh dấu ngày (sự kiện nhiều ngày thì đánh dấu từng ngày)
-    const visible = new Set(calendars.filter((c) => c.visible).map((c) => c.id))
-    const occs = occurrencesBetween(events.filter((e) => visible.has(e.calendarId)), wallToMs(cells[0].date, 0, null), wallToMs(addDays(to, 1), 0, null))
-    for (const o of occs) {
-      let d = dateStr(new Date(o.start))
-      const last = dateStr(new Date(Math.max(o.start, o.end - 1)))
-      for (let i = 0; i < 31 && d <= last; i++, d = addDays(d, 1)) m.set(d, (m.get(d) ?? 0) + 1)
-    }
+    for (const r of reminders) for (const d of occurrenceDatesBetween(r, from, cells[41].date)) m.set(d, (m.get(d) ?? 0) + 1)
     return m
-  }, [reminders, cells, events, calendars])
+  }, [reminders, cells])
 
   const agenda = useMemo(() => {
     const visible = new Set(calendars.filter((c) => c.visible).map((c) => c.id))
@@ -95,19 +90,41 @@ export function MiniCalendar({ reminders, now, events = [], calendars = [] }: Pr
           </span>
         ))}
         {cells.map((c) => {
-          const n = marks.get(c.date) ?? 0
+          const mark = marks.get(c.date)
+          const rems = remDays.get(c.date) ?? 0
+          const holiday = !!mark?.holidays.length
+          const colors = [...new Set(mark?.events.map((e) => e.color) ?? [])].slice(0, 3)
+          const tip = [...(mark?.holidays ?? []).map((t) => `Lễ: ${t}`), ...(mark?.events ?? []).map((e) => e.title), ...(rems ? [`${rems} reminder`] : [])].join('\n')
           return (
             <span
               key={c.date}
-              className={`day ${c.inMonth ? '' : 'out'} ${c.weekend ? 'we' : ''} ${c.date === today ? 'today' : ''} ${c.date === sel ? 'picked' : ''}`}
-              title={n ? `${n} việc` : undefined}
+              className={`day ${c.inMonth ? '' : 'out'} ${c.weekend ? 'we' : ''} ${colors.length ? 'has-event' : ''} ${holiday ? 'holiday' : ''} ${c.date === today ? 'today' : ''} ${c.date === sel ? 'picked' : ''}`}
+              title={tip || undefined}
               onClick={() => setPicked(c.date === today ? null : c.date)}
             >
               {c.day}
-              {n > 0 && <i />}
+              {(colors.length > 0 || rems > 0) && (
+                <span className="dots">
+                  {colors.map((col) => (
+                    <i key={col} style={{ background: col }} />
+                  ))}
+                  {rems > 0 && <i className="rem" />}
+                </span>
+              )}
             </span>
           )
         })}
+      </div>
+      <div className="minical-legend">
+        <span>
+          <i className="k-event" /> Họp, lịch hẹn
+        </span>
+        <span>
+          <i className="k-holiday" /> Ngày lễ
+        </span>
+        <span>
+          <i className="k-rem" /> Reminder
+        </span>
       </div>
       <div className="minical-agenda">
         <b>{sel === today ? 'Hôm nay' : parseDate(sel).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit' })}</b>

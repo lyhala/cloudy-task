@@ -94,11 +94,27 @@ Tự xóa Archived:
 - Note giữ nguyên là note. Muốn nhắc thì bấm nút Remind (đã có), không đổi.
 - Reminder giữ như `SPEC-personal.md`.
 
+## Lịch ở My day
+
+- Lịch tháng nhỏ dùng cùng dữ liệu và cùng các lịch đang bật như trang Calendar. Ngày có họp hoặc lịch hẹn được tô nền và có chấm màu của lịch; ngày lễ tô đỏ nhạt; reminder là chấm xám. **Không đánh dấu task.**
+- Ngày lễ lấy từ lịch ngày lễ của Google (ví dụ "Ngày lễ ở Việt Nam"), bật sẵn khi kết nối; cần tài khoản Google đã thêm lịch đó. App không tự có danh sách ngày lễ.
+
+## Soạn thảo note (khác bản cũ)
+
+- Phần chữ của note luôn là ô soạn thảo (không còn chế độ xem rồi bấm mới sửa), để bôi đen hai chiều và gõ đè như mọi ô văn bản.
+- Link trong note hiện thành danh sách bấm được ngay dưới phần chữ; trong ô soạn thảo thì Ctrl (Mac: Cmd) + bấm để mở.
+
 ## Lịch
 
 - Lịch trong app hiện: sự kiện Google (nếu kết nối), reminder có giờ, task có ngày. Task nhiều ngày vẽ thành thanh dài qua các ngày, màu theo project, task đã Done gạch và mờ đi. Có ô tick "Task" ở cột trái của lịch để bật tắt. Bấm vào task thì mở task trong mục Task.
 - Bỏ chế độ iCal khỏi giao diện (đã ẩn ở bản cũ). Không ghi task lên Google.
 - Với Gmail cá nhân: kết nối Calendar bằng OAuth bình thường, thêm mail vào Test users cho tới khi chuyển In production.
+
+## Đăng nhập Google (khác bản cũ)
+
+- **Một lần đăng nhập** xin cả hai quyền `drive.appdata` và `calendar`, dùng chung một tài khoản (không còn hai kết nối riêng). Quyền Drive là bắt buộc; quyền lịch là tùy chọn: bỏ tick thì đồng bộ vẫn chạy, không có lịch Google, và có nút "Cấp quyền lịch".
+- Đăng nhập được từ Setting hoặc trang Calendar. Đăng xuất chỉ ở Setting, ngắt cả đồng bộ và lịch, xóa lịch Google đã lưu đệm.
+- Hệ quả: không dùng được hai tài khoản khác nhau cho Drive và Calendar.
 
 ## Sao lưu Google Sheet (tùy chọn)
 

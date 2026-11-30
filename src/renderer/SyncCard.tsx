@@ -5,7 +5,7 @@ const { sync } = window.api
 
 const fmt = (t: number) => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
 
-/** Thẻ "Đồng bộ Google Drive" trong trang Setting: đăng nhập, trạng thái, đồng bộ ngay. */
+/** Thẻ "Tài khoản Google" trong trang Setting: đăng nhập một lần cho đồng bộ Drive và lịch, trạng thái, đồng bộ ngay. */
 export function SyncCard() {
   const [st, setSt] = useState<SyncStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -27,7 +27,7 @@ export function SyncCard() {
 
   return (
     <div className="theme-panel sync-card">
-      <b>Đồng bộ Google Drive</b>
+      <b>Tài khoản Google</b>
       {!st.configured && (
         <p className="muted">
           Chưa cấu hình Google. Thêm <code>GOOGLE_CLIENT_ID</code> (và <code>GOOGLE_CLIENT_SECRET</code>) vào file <code>.env</code> của dự án rồi build lại app.
@@ -37,7 +37,7 @@ export function SyncCard() {
       {st.configured && !st.account && (
         <>
           <p className="muted">
-            Đăng nhập Google để đồng bộ note và reminder giữa các máy. App chỉ xin quyền thư mục ẩn của riêng nó trên Drive, không đọc file khác của bạn.
+            Đăng nhập một lần để đồng bộ dữ liệu qua Google Drive và xem lịch Google trong app. Với Drive, app chỉ dùng thư mục ẩn của riêng nó, không đọc file khác của bạn. Quyền lịch là tùy chọn.
           </p>
           <button className="primary" disabled={busy} onClick={() => void signIn()}>
             {busy ? 'Đang chờ đăng nhập trong trình duyệt…' : 'Đăng nhập Google'}
@@ -70,6 +70,18 @@ export function SyncCard() {
                 Tự động đồng bộ
                 <input type="checkbox" checked={st.auto} onChange={(e) => void sync.setAuto(e.target.checked).then(setSt)} />
               </label>
+              {st.calendarGranted ? (
+                <p className="muted">Google Calendar: đã kết nối, xem ở mục Calendar.</p>
+              ) : (
+                <>
+                  <p className="muted">Google Calendar: chưa được cấp quyền. Đồng bộ Drive vẫn chạy bình thường.</p>
+                  <div className="pop-actions">
+                    <button disabled={busy} onClick={() => void signIn()}>
+                      {busy ? 'Đang chờ đăng nhập…' : 'Cấp quyền lịch'}
+                    </button>
+                  </div>
+                </>
+              )}
               <div className="pop-actions">
                 <button disabled={st.syncing} onClick={() => void sync.now().then(setSt)}>
                   Đồng bộ ngay

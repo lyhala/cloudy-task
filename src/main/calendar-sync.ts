@@ -2,7 +2,7 @@ import { app, safeStorage } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseIcs } from '@core/ical'
-import { newCalendar, type CalEvent, type CalendarSource } from '@core/calendar'
+import { isHolidayCalendar, newCalendar, type CalEvent, type CalendarSource } from '@core/calendar'
 import { addDays } from '@core/reminders'
 import type { Reminder } from '@core/types'
 import {
@@ -12,7 +12,6 @@ import {
   googleConfigured,
   markNeedsReauth,
   signIn,
-  signOut,
   type AccountInfo
 } from './google-auth'
 import { GoogleApiError, GoogleCalendarClient, fromGoogle, isReadOnlyRole, toGoogleBody, type GEvent } from './google-calendar'
@@ -110,18 +109,31 @@ export class CalendarSyncManager {
   async connect(): Promise<CalendarConnStatus> {
     this.lastError = null
     try {
-      await signIn('calendar')
+      await signIn()
     } catch (e) {
       this.lastError = describe(e)
       this.publish()
       return this.status()
     }
+    const status = await this.afterAuthChange()
+    if (!getAccount('calendar')) {
+      this.lastError = 'Bạn chưa tick quyền Google Calendar trên màn hình của Google. Bấm lại và tick đủ các ô quyền.'
+      this.publish()
+      return this.status()
+    }
+    return status
+  }
+
+  /** Sau khi đăng nhập hoặc đổi tài khoản: có quyền lịch thì tải lịch, không thì bỏ lịch Google đã lưu đệm. */
+  async afterAuthChange(): Promise<CalendarConnStatus> {
+    if (!getAccount('calendar')) return this.forget()
+    this.lastError = null
     this.publish()
     return this.refresh()
   }
 
-  async disconnect(): Promise<CalendarConnStatus> {
-    await signOut('calendar')
+  /** Bỏ lịch Google đã lưu đệm trên máy (khi đăng xuất hoặc không có quyền lịch). */
+  async forget(): Promise<CalendarConnStatus> {
     for (const c of (await this.storage.listCalendars()).filter((x) => x.kind === 'google')) this.storage.removeCalendarData(c.id)
     this.lastError = null
     this.lastSyncAt = null
@@ -220,8 +232,8 @@ export class CalendarSyncManager {
           await this.storage.saveCalendar({ ...cur, ...base, updatedAt: Date.now() })
         }
       } else {
-        // Lịch mới: chỉ lịch chính bật sẵn, các lịch khác để người dùng tự bật.
-        await this.storage.saveCalendar(newCalendar({ kind: 'google', account: email, remoteId: r.id, visible: !!r.primary, ...base }))
+        // Lịch mới: lịch chính và lịch ngày lễ bật sẵn, các lịch khác để người dùng tự bật.
+        await this.storage.saveCalendar(newCalendar({ kind: 'google', account: email, remoteId: r.id, visible: !!r.primary || isHolidayCalendar({ kind: 'google', remoteId: r.id }), ...base }))
       }
     }
     for (const c of existing) if (c.remoteId && !seen.has(c.remoteId)) this.storage.removeCalendarData(c.id)

@@ -349,6 +349,39 @@ function allDaySpan(startDate: string, endDate: string): { start: number; end: n
   return { start: wallToMs(startDate, 0, null), end: wallToMs(addDays(endDate, 1), 0, null) }
 }
 
+/** Lịch ngày lễ của Google (ví dụ "Ngày lễ ở Việt Nam"): mã lịch có dạng `...#holiday@group.v.calendar.google.com`. */
+export const isHolidayCalendar = (c: { kind: CalendarKind; remoteId: string | null }): boolean => c.kind === 'google' && !!c.remoteId && c.remoteId.includes('#holiday@')
+
+export interface DayMark {
+  /** Tên các ngày lễ rơi vào ngày này. */
+  holidays: string[]
+  /** Họp và lịch hẹn: tiêu đề kèm màu của lịch. */
+  events: { title: string; color: string }[]
+}
+
+/**
+ * Đánh dấu những ngày có sự kiện hoặc ngày lễ trong [fromDate, toDate] của các lịch đang bật.
+ * Sự kiện nhiều ngày thì đánh dấu từng ngày. Task không nằm trong đây.
+ */
+export function dayMarks(events: CalEvent[], calendars: CalendarSource[], fromDate: string, toDate: string): Map<string, DayMark> {
+  const byId = new Map(calendars.filter((c) => c.visible).map((c) => [c.id, c]))
+  const out = new Map<string, DayMark>()
+  const occs = occurrencesBetween(events.filter((e) => byId.has(e.calendarId)), wallToMs(fromDate, 0, null), wallToMs(addDays(toDate, 1), 0, null))
+  for (const o of occs) {
+    const cal = byId.get(o.event.calendarId)!
+    let d = dateStr(new Date(o.start))
+    const last = dateStr(new Date(Math.max(o.start, o.end - 1)))
+    for (let i = 0; i < 62 && d <= last; i++, d = addDays(d, 1)) {
+      if (d < fromDate || d > toDate) continue
+      const mark = out.get(d) ?? { holidays: [], events: [] }
+      if (isHolidayCalendar(cal)) mark.holidays.push(o.event.title)
+      else mark.events.push({ title: o.event.title, color: cal.color })
+      out.set(d, mark)
+    }
+  }
+  return out
+}
+
 /** Mọi lần xảy ra của các sự kiện trong khoảng [fromMs, toMs), đã sắp theo giờ bắt đầu. */
 export function occurrencesBetween(events: CalEvent[], fromMs: number, toMs: number): Occurrence[] {
   const out: Occurrence[] = []

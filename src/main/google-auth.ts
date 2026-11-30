@@ -9,17 +9,15 @@ import { app, safeStorage, shell } from 'electron'
 
 export type GooglePurpose = 'sync' | 'calendar'
 
-const SCOPES: Record<GooglePurpose, string[]> = {
-  // Đồng bộ chỉ xin quyền thư mục ẩn của app trên Drive.
-  sync: ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.appdata'],
-  calendar: ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/calendar']
-}
-
-/** Quyền bắt buộc (ngoài openid, email, profile) của từng loại kết nối. */
-const REQUIRED_SCOPE: Record<GooglePurpose, string> = {
+/** Quyền ứng với từng phần của app (ngoài openid, email, profile). */
+const FEATURE_SCOPE: Record<GooglePurpose, string> = {
   sync: 'https://www.googleapis.com/auth/drive.appdata',
   calendar: 'https://www.googleapis.com/auth/calendar'
 }
+
+// Một lần đăng nhập xin cả hai quyền. Drive (thư mục ẩn của app) là bắt buộc; Calendar là tùy chọn:
+// người dùng bỏ tick thì đồng bộ vẫn chạy, chỉ không có lịch Google.
+const SCOPES = ['openid', 'email', 'profile', FEATURE_SCOPE.sync, FEATURE_SCOPE.calendar]
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -60,15 +58,27 @@ interface StoredAccount {
   /** Refresh token đã mã hóa (base64), hoặc nguyên văn nếu hệ điều hành không hỗ trợ mã hóa. */
   token: string
   encrypted: boolean
+  /** Những phần của app mà Google đã cấp quyền cho tài khoản này. */
+  features: GooglePurpose[]
   expired?: boolean
 }
-type Store = Partial<Record<GooglePurpose, StoredAccount>>
+interface Store {
+  account?: StoredAccount
+}
+/** Bản cũ lưu hai kết nối riêng (đồng bộ và lịch). */
+type LegacyStore = Partial<Record<GooglePurpose, Omit<StoredAccount, 'features'>>>
 
 const storeFile = (): string => join(app.getPath('userData'), 'google-accounts.json')
 
 function readStore(): Store {
   try {
-    return existsSync(storeFile()) ? (JSON.parse(readFileSync(storeFile(), 'utf8')) as Store) : {}
+    if (!existsSync(storeFile())) return {}
+    const raw = JSON.parse(readFileSync(storeFile(), 'utf8')) as Store & LegacyStore
+    if (raw.account) return { account: raw.account }
+    // Chuyển từ kiểu cũ: giữ kết nối đồng bộ (lịch thì đăng nhập lại một lần để gộp chung).
+    if (raw.sync) return { account: { ...raw.sync, features: ['sync'] } }
+    if (raw.calendar) return { account: { ...raw.calendar, features: ['calendar'] } }
+    return {}
   } catch {
     return {}
   }
@@ -86,9 +96,10 @@ export interface AccountInfo {
   expired: boolean
 }
 
+/** Tài khoản đang đăng nhập nếu đã được cấp quyền cho phần `purpose`; không thì null. */
 export function getAccount(purpose: GooglePurpose): AccountInfo | null {
-  const a = readStore()[purpose]
-  return a ? { email: a.email, expired: !!a.expired } : null
+  const a = readStore().account
+  return a && a.features.includes(purpose) ? { email: a.email, expired: !!a.expired } : null
 }
 
 const b64url = (b: Buffer): string => b.toString('base64url')
@@ -134,8 +145,8 @@ async function postToken(body: Record<string, string>): Promise<Record<string, a
   return json
 }
 
-/** Đăng nhập: mở trình duyệt, chờ người dùng đồng ý, lưu refresh token. */
-export async function signIn(purpose: GooglePurpose): Promise<AccountInfo> {
+/** Đăng nhập một lần cho cả đồng bộ và lịch: mở trình duyệt, chờ người dùng đồng ý, lưu refresh token. */
+export async function signIn(): Promise<AccountInfo> {
   if (!googleConfigured()) throw new GoogleNotConfiguredError()
   const verifier = b64url(randomBytes(64))
   const challenge = b64url(createHash('sha256').update(verifier).digest())
@@ -156,7 +167,7 @@ export async function signIn(purpose: GooglePurpose): Promise<AccountInfo> {
     client_id: __GOOGLE_CLIENT_ID__,
     redirect_uri: redirect,
     response_type: 'code',
-    scope: SCOPES[purpose].join(' '),
+    scope: SCOPES.join(' '),
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state,
@@ -170,21 +181,22 @@ export async function signIn(purpose: GooglePurpose): Promise<AccountInfo> {
   if (!tok.refresh_token) throw new Error('Google không cấp quyền truy cập lâu dài, hãy thử đăng nhập lại')
   // Người dùng có thể bỏ tick từng quyền trên màn hình Google: kiểm tra quyền thật sự được cấp.
   const granted = String(tok.scope ?? '').split(' ')
-  const missing = REQUIRED_SCOPE[purpose]
-  if (!granted.includes(missing)) {
-    try {
-      await fetch(`${REVOKE_URL}?token=${encodeURIComponent(tok.refresh_token as string)}`, { method: 'POST' })
-    } catch {
-      /* bỏ qua */
+  const features = (Object.keys(FEATURE_SCOPE) as GooglePurpose[]).filter((f) => granted.includes(FEATURE_SCOPE[f]))
+  if (!features.includes('sync')) {
+    // Đang có phiên cũ thì không thu hồi (thu hồi sẽ giết luôn phiên đó).
+    if (!readStore().account) {
+      try {
+        await fetch(`${REVOKE_URL}?token=${encodeURIComponent(tok.refresh_token as string)}`, { method: 'POST' })
+      } catch {
+        /* bỏ qua */
+      }
     }
-    throw new MissingScopeError(purpose === 'sync' ? 'Google Drive' : 'Google Calendar', granted)
+    throw new MissingScopeError('Google Drive', granted)
   }
   const email = decodeEmail(tok.id_token) ?? 'tài khoản Google'
 
-  const store = readStore()
-  store[purpose] = { email, ...seal(tok.refresh_token as string) }
-  writeStore(store)
-  cache.set(purpose, { token: tok.access_token as string, expiresAt: Date.now() + (Number(tok.expires_in) - 60) * 1000 })
+  writeStore({ account: { email, features, ...seal(tok.refresh_token as string) } })
+  cache = { token: tok.access_token as string, expiresAt: Date.now() + (Number(tok.expires_in) - 60) * 1000 }
   return { email, expired: false }
 }
 
@@ -197,44 +209,40 @@ function decodeEmail(idToken: unknown): string | null {
   }
 }
 
-const cache = new Map<GooglePurpose, { token: string; expiresAt: number }>()
+let cache: { token: string; expiresAt: number } | null = null
 
 /** Access token còn hạn; tự làm mới bằng refresh token. */
 export async function getAccessToken(purpose: GooglePurpose, force = false): Promise<string> {
   if (!googleConfigured()) throw new GoogleNotConfiguredError()
-  const hit = cache.get(purpose)
-  if (!force && hit && hit.expiresAt > Date.now()) return hit.token
+  const acct = readStore().account
+  if (!acct || acct.expired || !acct.features.includes(purpose)) throw new AuthExpiredError()
+  if (!force && cache && cache.expiresAt > Date.now()) return cache.token
 
-  const store = readStore()
-  const acct = store[purpose]
-  if (!acct || acct.expired) throw new AuthExpiredError()
+  const expire = (): void => {
+    cache = null
+    writeStore({ account: { ...acct, expired: true } })
+  }
   let refresh: string
   try {
     refresh = unseal(acct)
   } catch {
     // Không giải mã được (khóa mã hóa của hệ điều hành đổi, hoặc dữ liệu hỏng): coi như phiên hết hạn, đăng nhập lại là xong.
-    cache.delete(purpose)
-    store[purpose] = { ...acct, expired: true }
-    writeStore(store)
+    expire()
     throw new AuthExpiredError()
   }
   try {
     const tok = await postToken({ refresh_token: refresh, grant_type: 'refresh_token' })
-    cache.set(purpose, { token: tok.access_token as string, expiresAt: Date.now() + (Number(tok.expires_in) - 60) * 1000 })
+    cache = { token: tok.access_token as string, expiresAt: Date.now() + (Number(tok.expires_in) - 60) * 1000 }
     return tok.access_token as string
   } catch (e) {
-    if (e instanceof AuthExpiredError) {
-      cache.delete(purpose)
-      store[purpose] = { ...acct, expired: true }
-      writeStore(store)
-    }
+    if (e instanceof AuthExpiredError) expire()
     throw e
   }
 }
 
-export async function signOut(purpose: GooglePurpose): Promise<void> {
-  const store = readStore()
-  const acct = store[purpose]
+/** Đăng xuất hẳn: thu hồi quyền trên Google và xóa token trên máy. */
+export async function signOut(): Promise<void> {
+  const acct = readStore().account
   if (acct && !acct.expired) {
     try {
       await fetch(`${REVOKE_URL}?token=${encodeURIComponent(unseal(acct))}`, { method: 'POST' })
@@ -242,17 +250,17 @@ export async function signOut(purpose: GooglePurpose): Promise<void> {
       /* không có mạng thì vẫn đăng xuất ở máy này */
     }
   }
-  delete store[purpose]
-  writeStore(store)
-  cache.delete(purpose)
+  writeStore({})
+  cache = null
 }
 
-/** Đánh dấu tài khoản cần đăng nhập lại (ví dụ Google báo thiếu quyền), không xóa dữ liệu trên máy. */
+/**
+ * Google báo thiếu quyền, không xóa dữ liệu trên máy. Thiếu quyền Drive: cần đăng nhập lại.
+ * Thiếu quyền lịch: chỉ bỏ phần lịch, đồng bộ vẫn chạy.
+ */
 export function markNeedsReauth(purpose: GooglePurpose): void {
-  const store = readStore()
-  const acct = store[purpose]
+  const acct = readStore().account
   if (!acct) return
-  store[purpose] = { ...acct, expired: true }
-  writeStore(store)
-  cache.delete(purpose)
+  writeStore({ account: purpose === 'calendar' ? { ...acct, features: acct.features.filter((f) => f !== 'calendar') } : { ...acct, expired: true } })
+  cache = null
 }

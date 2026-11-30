@@ -22,22 +22,15 @@ const FONTS: Record<NoteFont, { label: string; css: string }> = {
 }
 const PATTERNS: Record<NotePattern, string> = { plain: 'Trắng', dots: 'Chấm bi', lines: 'Kẻ ngang' }
 
-const URL_RE = /(https?:\/\/[^\s<>"]+)/g
+const URL_RE = /https?:\/\/[^\s<>"]+/g
 
-function Linkified({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(URL_RE).map((part, i) =>
-        i % 2 === 1 ? (
-          <a key={i} href={part} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-            {part}
-          </a>
-        ) : (
-          part
-        )
-      )}
-    </>
-  )
+/** Các link có trong nội dung note (không trùng), để hiện thành danh sách bấm được dưới phần chữ. */
+const linksIn = (text: string): string[] => [...new Set(text.match(URL_RE) ?? [])]
+
+/** Link chứa vị trí con trỏ `at`, nếu có. */
+function linkAt(text: string, at: number): string | null {
+  for (const m of text.matchAll(URL_RE)) if (at >= m.index && at <= m.index + m[0].length) return m[0]
+  return null
 }
 
 const MAX_IMAGE_SIDE = 900
@@ -94,7 +87,6 @@ export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRe
   const [remindOpen, setRemindOpen] = useState(false)
   const [remindDate, setRemindDate] = useState(() => dateStr(new Date()))
   const [remindTime, setRemindTime] = useState('')
-  const [editing, setEditing] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [box, setBox] = useState({ w: note.width, h: note.height })
   const [drawing, setDrawing] = useState(false)
@@ -105,7 +97,6 @@ export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRe
   const [undoLen, setUndoLen] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const bodyRef = useRef<HTMLTextAreaElement>(null)
   const noteSize = useRef({ w: note.width, h: note.height })
   noteSize.current = { w: note.width, h: note.height }
 
@@ -141,9 +132,13 @@ export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRe
     }
   }, [onChange, sticky])
 
+  // Nhả chuột ở bất kỳ đâu thì thôi cho kéo tờ note: nếu không, lần bôi đen sau sẽ biến thành kéo cả tờ.
   useEffect(() => {
-    if (editing) bodyRef.current?.focus()
-  }, [editing])
+    if (!dragArmed) return
+    const off = () => setDragArmed(false)
+    window.addEventListener('mouseup', off)
+    return () => window.removeEventListener('mouseup', off)
+  }, [dragArmed])
 
   useEffect(() => {
     if (!drawing || draw.tool !== 'select') setSelection(null)
@@ -210,7 +205,10 @@ export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRe
       style={style}
       // Chỉ kéo cả tờ note khi bấm giữ ở thanh trên cùng; kéo chuột trong nội dung là bôi đen chữ.
       draggable={!sticky && !drawing && dragArmed}
-      onDragStart={(e) => e.dataTransfer.setData('text/note-id', note.id)}
+      onDragStart={(e) => {
+        // Kéo chữ đang bôi đen trong ô soạn thảo là việc của ô đó, không phải kéo cả tờ.
+        if (e.target === e.currentTarget) e.dataTransfer.setData('text/note-id', note.id)
+      }}
       onDragEnd={() => setDragArmed(false)}
       onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
@@ -347,21 +345,30 @@ export function NotePaper({ note, folders, onChange, onTrash, onOpenSticky, onRe
         onChange={(e) => onChange({ title: e.target.value })}
       />
       <div className="paper-body-wrap">
-        {editing ? (
-          <textarea
-            ref={bodyRef}
-            className="paper-body"
-            placeholder="Viết gì đó..."
-            value={note.body}
-            onChange={(e) => onChange({ body: e.target.value })}
-            onBlur={() => setEditing(false)}
-          />
-        ) : (
-          <div className="paper-body view" onClick={() => setEditing(true)}>
-            {note.body ? <Linkified text={note.body} /> : <span className="placeholder">Viết gì đó...</span>}
-          </div>
-        )}
+        {/* Luôn là ô soạn thảo thật: bôi đen hai chiều, gõ đè, hoàn tác (Ctrl+Z) chạy như mọi ô văn bản. */}
+        <textarea
+          className="paper-body"
+          placeholder="Viết gì đó..."
+          value={note.body}
+          spellCheck={false}
+          title={linksIn(note.body).length ? 'Giữ Ctrl (Mac: Cmd) và bấm vào link để mở' : undefined}
+          onChange={(e) => onChange({ body: e.target.value })}
+          onClick={(e) => {
+            if (!e.ctrlKey && !e.metaKey) return
+            const url = linkAt(note.body, e.currentTarget.selectionStart)
+            if (url) window.open(url, '_blank')
+          }}
+        />
       </div>
+      {linksIn(note.body).length > 0 && (
+        <div className="paper-links">
+          {linksIn(note.body).map((url) => (
+            <a key={url} href={url} target="_blank" rel="noreferrer" title={url}>
+              🔗 {url.replace(/^https?:\/\/(www\.)?/, '')}
+            </a>
+          ))}
+        </div>
+      )}
       <div className="paper-foot">
         {!sticky && (
           <select value={sizeKey ?? 'custom'} onChange={(e) => setSize(e.target.value as NoteSize)} title="Kích thước">

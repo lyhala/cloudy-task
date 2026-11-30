@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { layoutDay, msToWall, newEvent, occurrencesBetween, parseRule, touchesDay, tzOffsetMs, wallToMs, type CalEvent } from './calendar'
+import { dayMarks, isHolidayCalendar, newCalendar, layoutDay, msToWall, newEvent, occurrencesBetween, parseRule, touchesDay, tzOffsetMs, wallToMs, type CalEvent } from './calendar'
 
 const tests: [string, () => void][] = []
 const test = (name: string, fn: () => void) => tests.push([name, fn])
@@ -112,6 +112,26 @@ test('bố cục ngày: sự kiện chồng nhau chia cột, sự kiện rời n
   assert.equal(by.b.columns, 2)
   assert.notEqual(by.a.column, by.b.column)
   assert.equal(by.c.columns, 1)
+})
+
+test('đánh dấu ngày có lịch hẹn và ngày lễ, bỏ lịch đang tắt', () => {
+  const hol = newCalendar({ id: 'H', kind: 'google', remoteId: 'vi.vietnamese#holiday@group.v.calendar.google.com' })
+  const work = newCalendar({ id: 'W', kind: 'google', remoteId: 'me@example.com', color: '#111111' })
+  const off = newCalendar({ id: 'O', visible: false })
+  const allDay = (calendarId: string, title: string, from: string, to: string) =>
+    newEvent({ calendarId, title, allDay: true, startDate: from, endDate: to, start: wallToMs(from, 0, null), end: wallToMs(to, 24 * 60, null) })
+  const m = dayMarks(
+    [allDay('H', 'Quốc khánh', '2026-09-02', '2026-09-02'), allDay('W', 'Công tác', '2026-08-31', '2026-09-02'), allDay('O', 'Ẩn', '2026-09-03', '2026-09-03')],
+    [hol, work, off],
+    '2026-09-01',
+    '2026-09-30'
+  )
+  assert.equal(isHolidayCalendar(hol), true)
+  assert.equal(isHolidayCalendar(work), false)
+  assert.deepEqual(m.get('2026-09-02'), { holidays: ['Quốc khánh'], events: [{ title: 'Công tác', color: '#111111' }] })
+  assert.deepEqual(m.get('2026-09-01')?.events.map((e) => e.title), ['Công tác'])
+  assert.equal(m.has('2026-08-31'), false) // ngoài khoảng đang xem
+  assert.equal(m.has('2026-09-03'), false) // lịch đang tắt
 })
 
 let failed = 0
