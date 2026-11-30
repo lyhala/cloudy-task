@@ -19,6 +19,7 @@ import { App } from './App'
 import { EventSticky } from './EventSticky'
 import { HabitSticky } from './HabitSticky'
 import { TaskSticky } from './TaskSticky'
+import { installImeEnterGuard } from './imeEnter'
 import { StickyApp } from './StickyApp'
 
 const sticky = /^#\/sticky\/(.+)$/.exec(location.hash)
@@ -26,6 +27,8 @@ const eventWin = /^#\/event\/([^/]+)\/(\d+)$/.exec(location.hash)
 const habitWin = /^#\/habit\/([^/]+)\/(\d{4}-\d{2}-\d{2})\/(\d{4})$/.exec(location.hash)
 const taskWin = /^#\/task\/([^/]+)$/.exec(location.hash)
 if (sticky || eventWin || habitWin || taskWin) document.body.classList.add('sticky-window')
+
+installImeEnterGuard()
 
 createRoot(document.getElementById('root')!).render(
   sticky ? (
